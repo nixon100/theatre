@@ -33,6 +33,7 @@ export function CameraRig({
   const { camera, gl } = useThree();
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const isTransitioningRef = useRef(true);
+  const transitionElapsedRef = useRef(0);
   const desiredPosRef = useRef(new THREE.Vector3(...SECTION_CAMERA_PRESETS.overview.position));
   const desiredLookRef = useRef(new THREE.Vector3(...SECTION_CAMERA_PRESETS.overview.target));
   const desiredFovRef = useRef<number>(SECTION_CAMERA_PRESETS.overview.fov);
@@ -65,6 +66,7 @@ export function CameraRig({
       desiredFovRef.current = preset.fov;
     }
 
+    transitionElapsedRef.current = 0;
     isTransitioningRef.current = true;
   }, [mode, sectionFocus, povSeat, transitionNonce]);
 
@@ -155,6 +157,7 @@ export function CameraRig({
     }
 
     if (isTransitioningRef.current && controls) {
+      transitionElapsedRef.current += dt;
       const speed = 6.5;
       camera.position.x = THREE.MathUtils.damp(camera.position.x, desiredPosRef.current.x, speed, dt);
       camera.position.y = THREE.MathUtils.damp(camera.position.y, desiredPosRef.current.y, speed, dt);
@@ -164,10 +167,14 @@ export function CameraRig({
       controls.target.y = THREE.MathUtils.damp(controls.target.y, desiredLookRef.current.y, speed, dt);
       controls.target.z = THREE.MathUtils.damp(controls.target.z, desiredLookRef.current.z, speed, dt);
 
-      if (
-        camera.position.distanceTo(desiredPosRef.current) < 0.04 &&
-        controls.target.distanceTo(desiredLookRef.current) < 0.04
-      ) {
+      const arrived =
+        camera.position.distanceTo(desiredPosRef.current) < 0.06 &&
+        controls.target.distanceTo(desiredLookRef.current) < 0.06;
+
+      if (arrived || transitionElapsedRef.current >= 0.95) {
+        camera.position.copy(desiredPosRef.current);
+        controls.target.copy(desiredLookRef.current);
+        controls.update();
         isTransitioningRef.current = false;
       }
     }
@@ -202,8 +209,8 @@ export function CameraRig({
       enableZoom
       minDistance={mode === 'top' ? 11 : 3.2}
       maxDistance={mode === 'top' ? 28 : 22}
-      minPolarAngle={mode === 'top' ? 0.04 : 0.25}
-      maxPolarAngle={mode === 'top' ? 0.35 : Math.PI / 2 - 0.05}
+      minPolarAngle={mode === 'top' ? 0.04 : 0.18}
+      maxPolarAngle={mode === 'top' ? 0.35 : Math.PI * 0.62}
       rotateSpeed={0.65}
       zoomSpeed={0.85}
       panSpeed={0.75}

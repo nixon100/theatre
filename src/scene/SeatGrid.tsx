@@ -43,6 +43,33 @@ const HALO_HOVER = new THREE.Color('#fffbeb');
 const HALO_VIP = new THREE.Color('#d4a84f');
 const HALO_LOCKED = new THREE.Color('#f59e0b');
 
+function safeMergeGeometries(geometries: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const normalized = geometries.map((raw) => {
+    const g = raw.index ? raw.toNonIndexed() : raw.clone();
+    if (!g.attributes.normal) {
+      g.computeVertexNormals();
+    }
+    if (!g.attributes.uv) {
+      const count = g.attributes.position.count;
+      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+    }
+    for (const key of Object.keys(g.attributes)) {
+      if (key !== 'position' && key !== 'normal' && key !== 'uv') {
+        g.deleteAttribute(key);
+      }
+    }
+    raw.dispose();
+    return g;
+  });
+
+  const merged = mergeGeometries(normalized, false);
+  normalized.forEach((g) => g.dispose());
+  if (!merged) {
+    throw new Error('Failed to merge normalized seat geometries.');
+  }
+  return merged;
+}
+
 /**
  * Ergonomic curved cinema seat cushion with rolled waterfall front edge
  */
@@ -105,10 +132,7 @@ function createSculptedBackrestGeometry(): THREE.BufferGeometry {
   headrest.scale(1, 0.88, 0.84);
   headrest.translate(0, 1.07, 0.27);
 
-  const merged = mergeGeometries([mainBack, headrest], false);
-  mainBack.dispose();
-  headrest.dispose();
-  return merged!;
+  return safeMergeGeometries([mainBack, headrest]);
 }
 
 /**
@@ -135,9 +159,7 @@ function createCupholderArmrestsGeometry(): THREE.BufferGeometry {
     parts.push(cupOuter);
   }
 
-  const merged = mergeGeometries(parts, false);
-  parts.forEach((p) => p.dispose());
-  return merged!;
+  return safeMergeGeometries(parts);
 }
 
 /**
@@ -159,9 +181,7 @@ function createMetalHardwareGeometry(): THREE.BufferGeometry {
     parts.push(rim);
   }
 
-  const merged = mergeGeometries(parts, false);
-  parts.forEach((p) => p.dispose());
-  return merged!;
+  return safeMergeGeometries(parts);
 }
 
 export function SeatGrid({
@@ -215,7 +235,7 @@ export function SeatGrid({
 
   useEffect(() => {
     return () => {
-      Object.values(geometries).forEach((g) => g.dispose());
+      Object.values(geometries).forEach((g) => g?.dispose());
       upholsteryMaps.stitchMap.dispose();
       upholsteryMaps.bumpMap.dispose();
     };
@@ -231,7 +251,7 @@ export function SeatGrid({
       haloRef.current,
       hitMeshRef.current,
     ];
-    if (meshes.some((m) => !m)) return;
+    if (meshes.some((m) => !m || !m.geometry)) return;
 
     for (let i = 0; i < count; i++) {
       const seat = THEATRE_SEATS[i];
