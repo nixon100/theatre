@@ -139,16 +139,57 @@ export interface MovieInfo {
   screenGlowHex: string;
 }
 
+export interface TheatreInfo {
+  id: string;
+  name: string;
+  hallName: string;
+  hallTheme: HallThemeId;
+  format: string;
+  audio: string;
+  description: string;
+}
+
 export interface ShowtimeInfo {
   id: string;
   movieId: string;
   theatreId: string;
   hallName: string;
+  hallTheme: HallThemeId;
   startTime: string;
   dateLabel: string;
   format: string;
   audio: string;
 }
+
+export const THEATRES: TheatreInfo[] = [
+  {
+    id: 'grand-lumiere-1',
+    name: 'Cobalt IMAX',
+    hallName: 'Hall 1 · Cobalt IMAX',
+    hallTheme: 'imax',
+    format: 'IMAX 70mm Laser',
+    audio: '12-Ch IMAX Sound',
+    description: 'Linear blue LED ceiling ribs, diagonal acoustic wall channels & dark leather seating.',
+  },
+  {
+    id: 'crimson-atmos-2',
+    name: 'Crimson Atmos',
+    hallName: 'Hall 2 · Crimson Atmos',
+    hallTheme: 'atmos',
+    format: 'Dolby Vision',
+    audio: 'Dolby Atmos 64-Ch',
+    description: 'Sweeping crimson wave walls, surround speaker arrays & warm illuminated stadium stairs.',
+  },
+  {
+    id: 'royal-velvet-3',
+    name: 'Royal Velvet',
+    hallName: 'Hall 3 · Royal Velvet',
+    hallTheme: 'velvet',
+    format: 'Laser 4K HDR',
+    audio: 'DTS:X Spatial',
+    description: 'Faceted geometric acoustic panels with ruby starburst LEDs & plush crimson velvet seats.',
+  },
+];
 
 export const TIER_SPECS: Record<SeatTier, TierSpec> = {
   standard: {
@@ -387,41 +428,67 @@ export const SHOWTIMES: ShowtimeInfo[] = [
     id: 'show-solaris-1930',
     movieId: 'solaris-drift',
     theatreId: 'grand-lumiere-1',
-    hallName: 'Hall 1 · Grand Lumière IMAX',
+    hallName: 'Hall 1 · Cobalt IMAX',
+    hallTheme: 'imax',
     startTime: '19:30',
     dateLabel: 'Tonight',
     format: 'IMAX 70mm',
-    audio: 'Dolby Atmos',
+    audio: '12-Ch IMAX',
   },
   {
     id: 'show-solaris-2215',
     movieId: 'solaris-drift',
-    theatreId: 'grand-lumiere-1',
-    hallName: 'Hall 1 · Grand Lumière IMAX',
+    theatreId: 'crimson-atmos-2',
+    hallName: 'Hall 2 · Crimson Atmos',
+    hallTheme: 'atmos',
     startTime: '22:15',
     dateLabel: 'Tonight',
-    format: 'IMAX 70mm',
+    format: 'Dolby Vision',
     audio: 'Dolby Atmos',
   },
   {
     id: 'show-kyoto-2000',
     movieId: 'nocturne-kyoto',
-    theatreId: 'grand-lumiere-1',
-    hallName: 'Hall 1 · Grand Lumière IMAX',
+    theatreId: 'crimson-atmos-2',
+    hallName: 'Hall 2 · Crimson Atmos',
+    hallTheme: 'atmos',
     startTime: '20:00',
     dateLabel: 'Tonight',
     format: 'Dolby Vision',
     audio: 'Dolby Atmos',
   },
   {
+    id: 'show-kyoto-2245',
+    movieId: 'nocturne-kyoto',
+    theatreId: 'royal-velvet-3',
+    hallName: 'Hall 3 · Royal Velvet',
+    hallTheme: 'velvet',
+    startTime: '22:45',
+    dateLabel: 'Tonight',
+    format: 'Laser 4K',
+    audio: 'DTS:X',
+  },
+  {
     id: 'show-archivist-1845',
     movieId: 'last-archivist',
-    theatreId: 'grand-lumiere-1',
-    hallName: 'Hall 1 · Grand Lumière IMAX',
+    theatreId: 'royal-velvet-3',
+    hallName: 'Hall 3 · Royal Velvet',
+    hallTheme: 'velvet',
     startTime: '18:45',
     dateLabel: 'Tonight',
     format: 'Laser 4K',
     audio: 'DTS:X',
+  },
+  {
+    id: 'show-archivist-2130',
+    movieId: 'last-archivist',
+    theatreId: 'grand-lumiere-1',
+    hallName: 'Hall 1 · Cobalt IMAX',
+    hallTheme: 'imax',
+    startTime: '21:30',
+    dateLabel: 'Tonight',
+    format: 'IMAX 70mm',
+    audio: '12-Ch IMAX',
   },
 ];
 

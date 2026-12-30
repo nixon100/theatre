@@ -242,7 +242,7 @@ export function BookingHUD({
               : 'opacity-100 translate-y-0'
           }`}
         >
-          {/* Row 1: 3D/2D Mode Switcher + Camera Views + Hall Styles + Environment */}
+          {/* Row 1: 3D/2D Mode Switcher + Camera Views + Lights/Finish Controls */}
           <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-2 border-b border-white/8">
             {/* 3D Hall vs 2D Seat Map Switcher */}
             <div className="flex items-center gap-1 bg-white/6 p-1 rounded-lg">
@@ -298,7 +298,7 @@ export function BookingHUD({
                     }`}
                   >
                     <Grid2x2 className="w-3.5 h-3.5" />
-                    <span>Top</span>
+                    <span>Top View</span>
                   </button>
                   <button
                     type="button"
@@ -323,69 +323,20 @@ export function BookingHUD({
                   </button>
                 </div>
 
-                {/* 3 Architectural Cinema Hall Styles */}
-                <div className="hidden md:flex items-center gap-1 bg-white/5 p-1 rounded-lg">
-                  {hallIds.map((id) => {
-                    const item = HALL_THEMES[id];
-                    const active = hallTheme === id;
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        onClick={() => onChangeHallTheme(id)}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                          active
-                            ? 'bg-white/16 text-white'
-                            : 'text-[#a5a096] hover:text-white'
-                        }`}
-                      >
-                        <span
-                          className="w-2 h-2 rounded-xs shrink-0"
-                          style={{ backgroundColor: item.accentHex }}
-                        />
-                        <span>{item.shortName}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Quick Row Jumps + Finish & Lights */}
+                {/* Finish, House Lights & Trailer Controls (Always Visible) */}
                 <div className="flex items-center gap-1.5">
-                  <div className="hidden xl:flex items-center gap-1 text-xs mr-1">
-                    {(
-                      [
-                        ['front', 'Front A–D'],
-                        ['stage', 'Stage'],
-                        ['vip', 'VIP Row L'],
-                      ] as const
-                    ).map(([key, label]) => (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => onJumpSection(key)}
-                        className={`px-2 py-1 rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                          cameraMode === 'orbit' && sectionFocus === key
-                            ? 'bg-white/14 text-white font-medium'
-                            : 'text-[#9e998f] hover:text-white hover:bg-white/6'
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-
                   <button
                     type="button"
                     onClick={onToggleColorMode}
                     title="Switch between realistic upholstery and tier pricing colors"
-                    className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
                       colorMode === 'tiers'
                         ? 'bg-white/14 border-white/25 text-white'
                         : 'bg-white/4 border-white/10 text-[#b5b0a6] hover:text-white'
                     }`}
                   >
                     <Palette className="w-3.5 h-3.5" />
-                    <span>{colorMode === 'tiers' ? 'Tiers' : 'Real'}</span>
+                    <span>{colorMode === 'tiers' ? 'Tier Colors' : 'Realistic'}</span>
                   </button>
 
                   <button
@@ -399,15 +350,14 @@ export function BookingHUD({
                     }`}
                   >
                     <LampCeiling className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">
-                      {houseLights === 'bright' ? 'Lights' : 'Dim'}
-                    </span>
+                    <span>{houseLights === 'bright' ? 'Lights On' : 'Dimmed'}</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={onToggleTrailer}
                     aria-label={trailerPlaying ? 'Pause screen preview' : 'Play screen preview'}
+                    title={trailerPlaying ? 'Pause screen preview' : 'Play screen preview'}
                     className="inline-flex items-center justify-center p-1.5 rounded-md text-xs bg-white/4 border border-white/10 text-[#b5b0a6] hover:text-white transition-colors shrink-0"
                   >
                     {trailerPlaying ? (
@@ -425,11 +375,74 @@ export function BookingHUD({
                 <span>2D Seating Chart · Rows A to L</span>
                 <span className="hidden sm:inline text-white/25">·</span>
                 <span className="hidden sm:inline">
-                  Click any seat to book, or open 3D Hall for 180° POV
+                  Click seats to select, or open 3D Hall for 180° POV
                 </span>
               </div>
             )}
           </div>
+
+          {/* Row 1B (Always Visible in 3D): All 3 Architectural Theatres + All Quick Section Jumps */}
+          {viewMode === '3d' && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-1.5 border-b border-white/8 bg-white/[0.02]">
+              {/* 3 Architectural Cinema Halls / Theatres */}
+              <div className="flex items-center gap-1 overflow-x-auto">
+                <span className="text-[11px] text-[#807c74] mr-1 whitespace-nowrap shrink-0">
+                  Theatre:
+                </span>
+                {hallIds.map((id) => {
+                  const item = HALL_THEMES[id];
+                  const active = hallTheme === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => onChangeHallTheme(id)}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                        active
+                          ? 'bg-white/16 text-white border border-white/20'
+                          : 'text-[#a5a096] border border-transparent hover:text-white hover:bg-white/6'
+                      }`}
+                    >
+                      <span
+                        className="w-2 h-2 rounded-xs shrink-0"
+                        style={{ backgroundColor: item.accentHex }}
+                      />
+                      <span>{item.shortName}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* All Original Quick Section Camera Jumps */}
+              <div className="flex items-center gap-1 overflow-x-auto text-xs">
+                <span className="text-[11px] text-[#807c74] mr-1 whitespace-nowrap shrink-0">
+                  Jump:
+                </span>
+                {(
+                  [
+                    ['stage', 'Stage View'],
+                    ['front', 'Front'],
+                    ['sweetspot', 'Sweet Spot'],
+                    ['recliner', 'Recliners'],
+                    ['vip', 'VIP Balcony'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => onJumpSection(key)}
+                    className={`px-2 py-1 rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                      cameraMode === 'orbit' && sectionFocus === key
+                        ? 'bg-white/16 text-white font-medium'
+                        : 'text-[#9e998f] hover:text-white hover:bg-white/8'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Row 2: Active Selected Seats Cart OR Legend Bar */}
           {selectedSeats.length > 0 ? (
@@ -554,8 +567,8 @@ export function BookingHUD({
 
               <span className="text-[#8f8a80] hidden lg:inline">
                 {viewMode === '3d'
-                  ? 'Click any seat to sit & look 180° · Right-drag or Top View to pan all rows A–L'
-                  : 'Tap seats to select or inspect 3D 180° POV'}
+                  ? 'Click seats to select · Click POV 180° to inspect view · Right-drag or Top View to pan rows A–L'
+                  : 'Click seats to select or inspect 3D 180° POV'}
               </span>
             </div>
           )}

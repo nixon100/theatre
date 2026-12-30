@@ -23,7 +23,6 @@ interface CameraRigProps {
   onPovYawChange: (deg: number) => void;
 }
 
-const _targetPos = new THREE.Vector3();
 const _lookDir = new THREE.Vector3();
 const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
@@ -38,6 +37,7 @@ export function CameraRig({
   const { camera, gl } = useThree();
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const isTransitioningRef = useRef(true);
+  const transitionElapsedRef = useRef(0);
   const desiredPosRef = useRef(new THREE.Vector3(...SECTION_CAMERA_PRESETS.overview.position));
   const desiredLookRef = useRef(new THREE.Vector3(...SECTION_CAMERA_PRESETS.overview.target));
   const desiredFovRef = useRef<number>(SECTION_CAMERA_PRESETS.overview.fov);
@@ -73,7 +73,6 @@ export function CameraRig({
       desiredLookRef.current.set(0, SCREEN_CONFIG.centerY, SCREEN_CONFIG.z);
       desiredFovRef.current = 58;
 
-      // Compute natural baseline yaw/pitch looking straight from this seat to screen center
       const dx = 0 - povSeat.eyePosition[0];
       const dy = SCREEN_CONFIG.centerY - povSeat.eyePosition[1];
       const dz = SCREEN_CONFIG.z - povSeat.eyePosition[2];
@@ -96,6 +95,7 @@ export function CameraRig({
       desiredFovRef.current = preset.fov;
     }
 
+    transitionElapsedRef.current = 0;
     isTransitioningRef.current = true;
   }, [mode, sectionFocus, povSeat, transitionNonce]);
 
@@ -117,7 +117,6 @@ export function CameraRig({
       const dy = e.clientY - lastDragRef.current.y;
       lastDragRef.current = { x: e.clientX, y: e.clientY };
 
-      // Full 180° sweep: -90° (-PI/2) to +90° (+PI/2)
       targetYawOffsetRef.current = THREE.MathUtils.clamp(
         targetYawOffsetRef.current + dx * 0.0052,
         -Math.PI / 2,
@@ -151,7 +150,7 @@ export function CameraRig({
     };
   }, [mode, gl]);
 
-  // Cancel scripted fly-to as soon as user starts dragging/panning manually
+  // Cancel scripted fly-to immediately when user starts dragging/panning/zooming
   useEffect(() => {
     const controls = controlsRef.current;
     if (!controls) return;
@@ -164,9 +163,7 @@ export function CameraRig({
     };
   }, []);
 
-  // Configure OrbitControls mouse/touch mappings cleanly per mode:
-  // - Orbit mode: drag rotates, two-finger/right-drag pans smoothly across EVERY row A–L
-  // - Top View mode: single-finger / left-drag directly PANS smoothly across rows A–L like a map!
+  // Configure OrbitControls mouse/touch mappings cleanly per mode
   useEffect(() => {
     const controls = controlsRef.current;
     if (!controls) return;
@@ -204,12 +201,10 @@ export function CameraRig({
     }
 
     if (mode === 'pov' && povSeat) {
-      // Smoothly glide camera directly into the selected seat's eye level
-      camera.position.x = THREE.MathUtils.damp(camera.position.x, desiredPosRef.current.x, 7.5, dt);
-      camera.position.y = THREE.MathUtils.damp(camera.position.y, desiredPosRef.current.y, 7.5, dt);
-      camera.position.z = THREE.MathUtils.damp(camera.position.z, desiredPosRef.current.z, 7.5, dt);
+      camera.position.x = THREE.MathUtils.damp(camera.position.x, desiredPosRef.current.x, 8, dt);
+      camera.position.y = THREE.MathUtils.damp(camera.position.y, desiredPosRef.current.y, 8, dt);
+      camera.position.z = THREE.MathUtils.damp(camera.position.z, desiredPosRef.current.z, 8, dt);
 
-      // Smoothly damp 180° yaw & vertical pitch rotation
       currentYawOffsetRef.current = THREE.MathUtils.damp(
         currentYawOffsetRef.current,
         targetYawOffsetRef.current,
@@ -223,7 +218,6 @@ export function CameraRig({
         dt
       );
 
-      // Apply clean spherical yaw/pitch look vector (works across full 180° without gimbal warp!)
       const finalYaw = baseYawRef.current - currentYawOffsetRef.current;
       const finalPitch = THREE.MathUtils.clamp(
         basePitchRef.current + currentPitchOffsetRef.current,
@@ -244,8 +238,10 @@ export function CameraRig({
       return;
     }
 
+    // Scripted transition with guaranteed completion timeout (never fights OrbitControls!)
     if (isTransitioningRef.current && controls) {
-      const speed = 7.0;
+      transitionElapsedRef.current += dt;
+      const speed = 7.5;
       camera.position.x = THREE.MathUtils.damp(camera.position.x, desiredPosRef.current.x, speed, dt);
       camera.position.y = THREE.MathUtils.damp(camera.position.y, desiredPosRef.current.y, speed, dt);
       camera.position.z = THREE.MathUtils.damp(camera.position.z, desiredPosRef.current.z, speed, dt);
@@ -254,27 +250,40 @@ export function CameraRig({
       controls.target.y = THREE.MathUtils.damp(controls.target.y, desiredLookRef.current.y, speed, dt);
       controls.target.z = THREE.MathUtils.damp(controls.target.z, desiredLookRef.current.z, speed, dt);
 
-      if (
-        camera.position.distanceTo(desiredPosRef.current) < 0.05 &&
-        controls.target.distanceTo(desiredLookRef.current) < 0.05
-      ) {
+      const arrived =
+        camera.position.distanceTo(desiredPosRef.current) < 0.08 &&
+        controls.target.distanceTo(desiredLookRef.current) < 0.08;
+
+      if (arrived || transitionElapsedRef.current >= 0.95) {
+        camera.position.copy(desiredPosRef.current);
+        controls.target.copy(desiredLookRef.current);
+        controls.update();
         isTransitioningRef.current = false;
       }
     }
 
-    // Generous, wall-safe clamping so users can drag & zoom freely to Row A (front) AND Row L (last balcony row)!
+    // Soft wall-safe bounds (never fights OrbitControls polar angle!)
     if (controls && mode === 'orbit') {
       controls.target.x = THREE.MathUtils.clamp(controls.target.x, -10.4, 10.4);
       controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.15, 6.4);
       controls.target.z = THREE.MathUtils.clamp(controls.target.z, -8.5, 13.4);
 
-      _targetPos.copy(camera.position);
-      _targetPos.x = THREE.MathUtils.clamp(_targetPos.x, -HALL_CONFIG.halfWidth + 0.45, HALL_CONFIG.halfWidth - 0.45);
-      _targetPos.y = THREE.MathUtils.clamp(_targetPos.y, 0.85, HALL_CONFIG.ceilingY - 0.45);
-      _targetPos.z = THREE.MathUtils.clamp(_targetPos.z, -11.8, HALL_CONFIG.backZ - 0.35);
-      camera.position.copy(_targetPos);
+      camera.position.x = THREE.MathUtils.clamp(
+        camera.position.x,
+        -HALL_CONFIG.halfWidth + 0.45,
+        HALL_CONFIG.halfWidth - 0.45
+      );
+      camera.position.y = THREE.MathUtils.clamp(
+        camera.position.y,
+        0.9,
+        HALL_CONFIG.ceilingY - 0.45
+      );
+      camera.position.z = THREE.MathUtils.clamp(
+        camera.position.z,
+        -11.8,
+        HALL_CONFIG.backZ - 0.35
+      );
     } else if (controls && mode === 'top') {
-      // Allow dragging cleanly over every row from screen edge (-11) to rear VIP balcony (+14)
       controls.target.x = THREE.MathUtils.clamp(controls.target.x, -9.8, 9.8);
       controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.0, 5.2);
       controls.target.z = THREE.MathUtils.clamp(controls.target.z, -10.5, 13.6);
@@ -287,7 +296,7 @@ export function CameraRig({
       makeDefault
       enabled={mode !== 'pov'}
       enableDamping={!isSoftwareGl}
-      dampingFactor={0.075}
+      dampingFactor={0.08}
       enableRotate={mode === 'orbit'}
       enablePan
       screenSpacePanning={mode === 'orbit'}
@@ -295,7 +304,7 @@ export function CameraRig({
       minDistance={mode === 'top' ? 6.5 : 1.65}
       maxDistance={mode === 'top' ? 30 : 25}
       minPolarAngle={mode === 'top' ? 0.02 : 0.14}
-      maxPolarAngle={mode === 'top' ? 0.35 : Math.PI / 2 - 0.03}
+      maxPolarAngle={mode === 'top' ? 0.35 : Math.PI * 0.62}
       rotateSpeed={0.72}
       zoomSpeed={0.95}
       panSpeed={1.15}

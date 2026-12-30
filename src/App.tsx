@@ -10,6 +10,7 @@ import {
 } from './api/cinemaApi';
 import { BookingHUD } from './components/BookingHUD';
 import { CheckoutModal } from './components/CheckoutModal';
+import { RoomLoaderOverlay } from './components/RoomLoaderOverlay';
 import { SeatMap2D } from './components/SeatMap2D';
 import { ShowtimeDrawer } from './components/ShowtimeDrawer';
 import type { CameraMode, SectionFocus } from './scene/CameraRig';
@@ -62,6 +63,14 @@ export default function App() {
   const [hoveredSeat, setHoveredSeat] = useState<SeatDefinition | null>(null);
   const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number } | null>(null);
 
+  // Smooth 3D auditorium loader state (shown on initial load & every 3D room switch)
+  const [roomLoaderVisible, setRoomLoaderVisible] = useState(true);
+  const [roomLoaderTheme, setRoomLoaderTheme] = useState<HallThemeId>('imax');
+  const [roomLoaderProgress, setRoomLoaderProgress] = useState(32);
+  const [roomLoadToken, setRoomLoadToken] = useState(0);
+  const activeLoadKeyRef = useRef('imax:0');
+  const loaderTimersRef = useRef<number[]>([]);
+
   // Checkout & notification state
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [submittingBooking, setSubmittingBooking] = useState(false);
@@ -69,6 +78,84 @@ export default function App() {
   const [confirmedBooking, setConfirmedBooking] = useState<BookingRecord | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+
+  const clearLoaderTimers = useCallback(() => {
+    for (const id of loaderTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    loaderTimersRef.current = [];
+  }, []);
+
+  const finishRoomLoader = useCallback(() => {
+    clearLoaderTimers();
+    setRoomLoaderProgress(100);
+    const hideId = window.setTimeout(() => {
+      setRoomLoaderVisible(false);
+    }, 180);
+    loaderTimersRef.current.push(hideId);
+  }, [clearLoaderTimers]);
+
+  const handleRoomReady = useCallback(
+    (readyKey: string) => {
+      if (readyKey !== activeLoadKeyRef.current) return;
+      finishRoomLoader();
+    },
+    [finishRoomLoader]
+  );
+
+  // Smoothly transition into a 3D auditorium room: paint loader first, then commit WebGL room swap
+  const transitionTo3DRoom = useCallback(
+    (
+      nextTheme: HallThemeId,
+      options?: {
+        cameraMode?: CameraMode;
+        sectionFocus?: SectionFocus;
+        povSeatId?: string;
+      }
+    ) => {
+      clearLoaderTimers();
+      setHoveredSeat(null);
+      setRoomLoaderTheme(nextTheme);
+      setRoomLoaderProgress(26);
+      setRoomLoaderVisible(true);
+
+      // Let the browser paint the loader cleanly BEFORE mounting/updating WebGL state
+      const step1 = window.setTimeout(() => {
+        setRoomLoaderProgress(68);
+        setHallTheme(nextTheme);
+        setViewMode('3d');
+        if (options?.cameraMode) setCameraMode(options.cameraMode);
+        if (options?.sectionFocus) setSectionFocus(options.sectionFocus);
+        if (options?.povSeatId) {
+          setPovSeatId(options.povSeatId);
+          setPovYawDeg(0);
+        }
+        setTransitionNonce((n) => n + 1);
+        setRoomLoadToken((prev) => {
+          const next = prev + 1;
+          activeLoadKeyRef.current = `${nextTheme}:${next}`;
+          return next;
+        });
+
+        // Safety fallback in case WebGL context is throttled in a background tab
+        const fallback = window.setTimeout(() => {
+          finishRoomLoader();
+        }, 1200);
+        loaderTimersRef.current.push(fallback);
+      }, 45);
+
+      loaderTimersRef.current.push(step1);
+    },
+    [clearLoaderTimers, finishRoomLoader]
+  );
+
+  // Safety fallback for initial page load
+  useEffect(() => {
+    const t1 = window.setTimeout(() => setRoomLoaderProgress((p) => (p < 70 ? 70 : p)), 120);
+    const t2 = window.setTimeout(() => finishRoomLoader(), 1400);
+    loaderTimersRef.current.push(t1, t2);
+    return () => clearLoaderTimers();
+  }, [finishRoomLoader, clearLoaderTimers]);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -98,10 +185,13 @@ export default function App() {
     setLockExpiresAt(snap.myLockExpiresAt);
   }, []);
 
-  // Load & periodically refresh seat availability for active showtime
+  // Load & gently refresh seat availability for active showtime (pauses when tab is hidden)
   useEffect(() => {
     let cancelled = false;
-    const load = async () => {
+    const load = async (force = false) => {
+      if (!force && typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+        return;
+      }
       try {
         const snap = await fetchSeatSnapshot(activeShowtimeId, sessionId);
         if (!cancelled) applySnapshot(snap);
@@ -109,8 +199,10 @@ export default function App() {
         // Retain current state on transient failure
       }
     };
-    load();
-    const interval = window.setInterval(load, 15000);
+    void load(true);
+    const interval = window.setInterval(() => {
+      void load(false);
+    }, 45000);
     return () => {
       cancelled = true;
       window.clearInterval(interval);
@@ -234,20 +326,12 @@ export default function App() {
     [activeShowtimeId, sessionId, applySnapshot, showToast]
   );
 
-  // Selecting a seat in 3D automatically glides the camera right into that seat's 180° POV!
+  // Clicking a seat toggles selection cleanly without auto-jumping into POV
   const handleSelectSeat = useCallback(
-    (seat: SeatDefinition, autoFlyToPov = false) => {
+    (seat: SeatDefinition) => {
       if (bookedSet.has(seat.id) || lockedOthersSet.has(seat.id)) {
         setPovSeatId(seat.id);
-        if (autoFlyToPov) {
-          setViewMode('3d');
-          setCameraMode('pov');
-          setPovYawDeg(0);
-          setTransitionNonce((n) => n + 1);
-          showToast(`Seat ${seat.id} is booked — inspecting its 180° sightline.`);
-        } else {
-          showToast(`Seat ${seat.id} is already reserved.`);
-        }
+        showToast(`Seat ${seat.id} is already reserved — click POV 180° to inspect its view.`);
         return;
       }
 
@@ -262,19 +346,32 @@ export default function App() {
         }
         const nextIds = [...selectedSeatIds, seat.id];
         void persistSelection(nextIds);
-        if (autoFlyToPov) {
-          setViewMode('3d');
-          setCameraMode('pov');
-          setPovYawDeg(0);
-          setTransitionNonce((n) => n + 1);
-        }
       }
     },
     [bookedSet, lockedOthersSet, selectedSet, selectedSeatIds, persistSelection, showToast]
   );
 
+  const lastHoverRef = useRef<{ id: string | null; x: number; y: number }>({
+    id: null,
+    x: 0,
+    y: 0,
+  });
+
   const handleHoverSeat = useCallback(
     (seat: SeatDefinition | null, pos: { x: number; y: number } | null) => {
+      const nextId = seat?.id ?? null;
+      const nextX = pos?.x ?? 0;
+      const nextY = pos?.y ?? 0;
+      const prev = lastHoverRef.current;
+
+      if (
+        prev.id === nextId &&
+        (!pos || (Math.abs(prev.x - nextX) < 12 && Math.abs(prev.y - nextY) < 12))
+      ) {
+        return;
+      }
+
+      lastHoverRef.current = { id: nextId, x: nextX, y: nextY };
       setHoveredSeat(seat);
       setTooltipPos(pos);
     },
@@ -310,13 +407,23 @@ export default function App() {
     setTransitionNonce((n) => n + 1);
   }, []);
 
-  const handlePreviewSeatPov = useCallback((seat: SeatDefinition) => {
-    setPovSeatId(seat.id);
-    setPovYawDeg(0);
-    setViewMode('3d');
-    setCameraMode('pov');
-    setTransitionNonce((n) => n + 1);
-  }, []);
+  const handlePreviewSeatPov = useCallback(
+    (seat: SeatDefinition) => {
+      if (viewMode === '2d') {
+        transitionTo3DRoom(hallTheme, {
+          cameraMode: 'pov',
+          povSeatId: seat.id,
+        });
+        return;
+      }
+      setPovSeatId(seat.id);
+      setPovYawDeg(0);
+      setViewMode('3d');
+      setCameraMode('pov');
+      setTransitionNonce((n) => n + 1);
+    },
+    [viewMode, hallTheme, transitionTo3DRoom]
+  );
 
   const handleStepPovSeat = useCallback(
     (delta: -1 | 1) => {
@@ -330,15 +437,39 @@ export default function App() {
     [povSeat.id]
   );
 
+  const handleSelectShowtime = useCallback(
+    (showtimeId: string) => {
+      setActiveShowtimeId(showtimeId);
+      setConfirmedBooking(null);
+      setBookingError(null);
+      const found = showtimes.find((s) => s.id === showtimeId);
+      if (found?.hallTheme && (found.hallTheme !== hallTheme || viewMode === '3d')) {
+        const nextFocus: SectionFocus =
+          found.hallTheme === 'atmos'
+            ? 'stage'
+            : found.hallTheme === 'velvet'
+              ? 'front'
+              : 'overview';
+        if (viewMode === '3d' && found.hallTheme !== hallTheme) {
+          transitionTo3DRoom(found.hallTheme, {
+            cameraMode: 'orbit',
+            sectionFocus: nextFocus,
+          });
+        } else {
+          setHallTheme(found.hallTheme);
+        }
+      }
+    },
+    [showtimes, hallTheme, viewMode, transitionTo3DRoom]
+  );
+
   const handleSwitchMovieQuick = useCallback(
     (movieId: string) => {
       const firstShow = showtimes.find((s) => s.movieId === movieId);
       if (!firstShow) return;
-      setActiveShowtimeId(firstShow.id);
-      setConfirmedBooking(null);
-      setBookingError(null);
+      handleSelectShowtime(firstShow.id);
     },
-    [showtimes]
+    [showtimes, handleSelectShowtime]
   );
 
   const handleConfirmBooking = useCallback(
@@ -376,10 +507,10 @@ export default function App() {
 
   const hoveredStatusText = useMemo(() => {
     if (!hoveredSeat) return '';
-    if (bookedSet.has(hoveredSeat.id)) return 'Booked · Click to inspect 180° POV';
+    if (bookedSet.has(hoveredSeat.id)) return 'Booked · Reserved';
     if (lockedOthersSet.has(hoveredSeat.id)) return 'Held by another guest';
-    if (selectedSet.has(hoveredSeat.id)) return 'Selected · Click to remove';
-    return 'Available · Click to select & sit in POV';
+    if (selectedSet.has(hoveredSeat.id)) return 'Selected · Click to deselect';
+    return 'Available · Click to select';
   }, [hoveredSeat, bookedSet, lockedOthersSet, selectedSet]);
 
   return (
@@ -395,6 +526,8 @@ export default function App() {
           cameraMode={cameraMode}
           sectionFocus={sectionFocus}
           transitionNonce={transitionNonce}
+          roomLoadKey={`${hallTheme}:${roomLoadToken}`}
+          onRoomReady={handleRoomReady}
           bookedSet={bookedSet}
           lockedOthersSet={lockedOthersSet}
           selectedSet={selectedSet}
@@ -403,7 +536,7 @@ export default function App() {
           povYawDeg={povYawDeg}
           onPovYawChange={setPovYawDeg}
           onHoverSeat={handleHoverSeat}
-          onSelectSeat={(seat) => handleSelectSeat(seat, true)}
+          onSelectSeat={handleSelectSeat}
         />
       ) : (
         <SeatMap2D
@@ -413,10 +546,18 @@ export default function App() {
           bookedSet={bookedSet}
           lockedOthersSet={lockedOthersSet}
           selectedSet={selectedSet}
-          onSelectSeat={(seat) => handleSelectSeat(seat, false)}
+          onSelectSeat={handleSelectSeat}
           onPreviewSeatIn3D={handlePreviewSeatPov}
         />
       )}
+
+      {/* === SMOOTH 3D AUDITORIUM ROOM LOADER === */}
+      <RoomLoaderOverlay
+        visible={roomLoaderVisible}
+        themeId={roomLoaderTheme}
+        movieTitle={activeMovie.title}
+        progress={roomLoaderProgress}
+      />
 
       {/* === TOP BAR (3-ZONE CONTRACT) === */}
       <header className="fixed top-0 inset-x-0 z-20 h-14 px-4 md:px-7 bg-[#09090d]/94 border-b border-white/10 flex items-center justify-between gap-6">
@@ -551,28 +692,29 @@ export default function App() {
       <BookingHUD
         viewMode={viewMode}
         onChangeViewMode={(next) => {
-          setViewMode(next);
-          setHoveredSeat(null);
+          if (next === '3d' && viewMode === '2d') {
+            transitionTo3DRoom(hallTheme, { cameraMode: 'orbit' });
+          } else {
+            setViewMode(next);
+            setHoveredSeat(null);
+          }
         }}
         collapsed={hudCollapsed}
         onToggleCollapse={() => setHudCollapsed((c) => !c)}
         hallTheme={hallTheme}
         onChangeHallTheme={(next) => {
-          setHallTheme(next);
-          setViewMode('3d');
-          if (next === 'atmos') {
+          const nextFocus: SectionFocus =
+            next === 'atmos' ? 'stage' : next === 'velvet' ? 'front' : 'overview';
+          if (next === hallTheme && viewMode === '3d') {
             setCameraMode('orbit');
-            setSectionFocus('stage');
+            setSectionFocus(nextFocus);
             setTransitionNonce((n) => n + 1);
-          } else if (next === 'imax') {
-            setCameraMode('orbit');
-            setSectionFocus('overview');
-            setTransitionNonce((n) => n + 1);
-          } else {
-            setCameraMode('orbit');
-            setSectionFocus('front');
-            setTransitionNonce((n) => n + 1);
+            return;
           }
+          transitionTo3DRoom(next, {
+            cameraMode: 'orbit',
+            sectionFocus: nextFocus,
+          });
         }}
         colorMode={colorMode}
         onToggleColorMode={() =>
@@ -606,7 +748,7 @@ export default function App() {
         }}
         holdSecondsLeft={holdSecondsLeft}
         onStepPovSeat={handleStepPovSeat}
-        onTogglePovSeatSelection={() => handleSelectSeat(povSeat, false)}
+        onTogglePovSeatSelection={() => handleSelectSeat(povSeat)}
         isPovSeatSelected={selectedSet.has(povSeat.id)}
         isPovSeatUnavailable={bookedSet.has(povSeat.id) || lockedOthersSet.has(povSeat.id)}
       />
@@ -617,11 +759,7 @@ export default function App() {
         movies={movies}
         showtimes={showtimes}
         activeShowtimeId={activeShowtimeId}
-        onSelectShowtime={(id) => {
-          setActiveShowtimeId(id);
-          setConfirmedBooking(null);
-          setBookingError(null);
-        }}
+        onSelectShowtime={handleSelectShowtime}
         onClose={() => setShowtimeDrawerOpen(false)}
       />
 

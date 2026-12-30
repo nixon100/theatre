@@ -38,40 +38,45 @@ export function detectLowPowerDevice(): boolean {
   return cachedLowPower;
 }
 
+export function createSolidColorTexture(hex: string): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 4;
+  canvas.height = 4;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = hex;
+  ctx.fillRect(0, 0, 4, 4);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 /**
  * Dark acoustic ceiling tile grid (like modern IMAX & Dolby Atmos ceilings)
  */
 export function createAcousticCeilingTexture(maxAnisotropy = 4): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
+  canvas.width = 256;
+  canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
 
   ctx.fillStyle = '#0a0b10';
-  ctx.fillRect(0, 0, 512, 512);
+  ctx.fillRect(0, 0, 256, 256);
 
-  const tiles = 8;
-  const step = 512 / tiles;
-  ctx.strokeStyle = 'rgba(130, 165, 220, 0.14)';
-  ctx.lineWidth = 2;
+  const tiles = 6;
+  const step = 256 / tiles;
+  ctx.strokeStyle = 'rgba(130, 165, 220, 0.16)';
+  ctx.lineWidth = 1.5;
   for (let i = 0; i <= tiles; i++) {
     ctx.beginPath();
     ctx.moveTo(i * step, 0);
-    ctx.lineTo(i * step, 512);
+    ctx.lineTo(i * step, 256);
     ctx.stroke();
 
     ctx.beginPath();
     ctx.moveTo(0, i * step);
-    ctx.lineTo(512, i * step);
+    ctx.lineTo(256, i * step);
     ctx.stroke();
-  }
-
-  // Subtle acoustic micro-perforation grain
-  for (let i = 0; i < 1600; i++) {
-    const x = (i * 53) % 512;
-    const y = (i * 97) % 512;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.015)' : 'rgba(0,0,0,0.35)';
-    ctx.fillRect(x, y, 2, 2);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -79,7 +84,7 @@ export function createAcousticCeilingTexture(maxAnisotropy = 4): THREE.CanvasTex
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(5, 6);
-  tex.anisotropy = Math.min(maxAnisotropy, 8);
+  tex.anisotropy = Math.min(maxAnisotropy, 4);
   tex.needsUpdate = true;
   return tex;
 }
@@ -91,8 +96,8 @@ export function createImaxWallMaps(maxAnisotropy = 4): {
   map: THREE.CanvasTexture;
   emissiveMap: THREE.CanvasTexture;
 } {
-  const w = 1536;
-  const h = 512;
+  const w = 1024;
+  const h = 384;
 
   const albedoCanvas = document.createElement('canvas');
   albedoCanvas.width = w;
@@ -104,7 +109,6 @@ export function createImaxWallMaps(maxAnisotropy = 4): {
   emisCanvas.height = h;
   const ectx = emisCanvas.getContext('2d')!;
 
-  // Base deep midnight acoustic felt
   const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
   bgGrad.addColorStop(0, '#070b1a');
   bgGrad.addColorStop(0.55, '#0b1228');
@@ -115,25 +119,22 @@ export function createImaxWallMaps(maxAnisotropy = 4): {
   ectx.fillStyle = '#000000';
   ectx.fillRect(0, 0, w, h);
 
-  // Diagonal architectural acoustic slats across the wall
-  const slatSpacing = 62;
+  const slatSpacing = 44;
   for (let x = -h; x < w + h; x += slatSpacing) {
-    // Raised angled panel facet
     const slatGrad = ctx.createLinearGradient(x, 0, x + slatSpacing, 0);
     slatGrad.addColorStop(0, '#0c1530');
-    slatGrad.addColorStop(0.45, '#132147');
+    slatGrad.addColorStop(0.45, '#14224a');
     slatGrad.addColorStop(1, '#060a18');
     ctx.beginPath();
     ctx.moveTo(x, h);
     ctx.lineTo(x + h * 0.56, 0);
-    ctx.lineTo(x + h * 0.56 + slatSpacing - 8, 0);
-    ctx.lineTo(x + slatSpacing - 8, h);
+    ctx.lineTo(x + h * 0.56 + slatSpacing - 6, 0);
+    ctx.lineTo(x + slatSpacing - 6, h);
     ctx.closePath();
     ctx.fillStyle = slatGrad;
     ctx.fill();
   }
 
-  // Luminous diagonal electric-blue LED rib strips (matching Photo 1!)
   const drawGlowLine = (
     targetCtx: CanvasRenderingContext2D,
     x1: number,
@@ -145,7 +146,7 @@ export function createImaxWallMaps(maxAnisotropy = 4): {
   ) => {
     targetCtx.save();
     targetCtx.lineCap = 'round';
-    targetCtx.strokeStyle = 'rgba(37, 99, 235, 0.32)';
+    targetCtx.strokeStyle = 'rgba(37, 99, 235, 0.36)';
     targetCtx.lineWidth = glowWidth;
     targetCtx.beginPath();
     targetCtx.moveTo(x1, y1);
@@ -160,7 +161,7 @@ export function createImaxWallMaps(maxAnisotropy = 4): {
     targetCtx.stroke();
 
     targetCtx.strokeStyle = '#e0f2fe';
-    targetCtx.lineWidth = Math.max(1.5, coreWidth * 0.42);
+    targetCtx.lineWidth = Math.max(1.2, coreWidth * 0.42);
     targetCtx.beginPath();
     targetCtx.moveTo(x1, y1);
     targetCtx.lineTo(x2, y2);
@@ -168,38 +169,37 @@ export function createImaxWallMaps(maxAnisotropy = 4): {
     targetCtx.restore();
   };
 
-  for (let i = 0; i < 16; i++) {
-    const startX = 110 + i * 96;
-    const xBottom = startX - 180;
-    const xTop = startX + 125;
-    drawGlowLine(ctx, xBottom, h - 24, xTop, 16, 4.5, 22);
-    drawGlowLine(ectx, xBottom, h - 24, xTop, 16, 5.5, 26);
+  for (let i = 0; i < 15; i++) {
+    const startX = 74 + i * 68;
+    const xBottom = startX - 125;
+    const xTop = startX + 90;
+    drawGlowLine(ctx, xBottom, h - 18, xTop, 12, 3.4, 16);
+    drawGlowLine(ectx, xBottom, h - 18, xTop, 12, 4.2, 20);
   }
 
-  // Crisp luminous outlined "IMAX" emblem near front third of wall
   const drawSign = (targetCtx: CanvasRenderingContext2D, isEmissive: boolean) => {
     targetCtx.save();
-    targetCtx.font = '800 124px "Plus Jakarta Sans", sans-serif';
+    targetCtx.font = '800 88px "Plus Jakarta Sans", sans-serif';
     targetCtx.textAlign = 'center';
     targetCtx.textBaseline = 'middle';
     const cx = w * 0.32;
     const cy = h * 0.43;
 
-    // Subtle dark acoustic backing behind letters for contrast
     if (!isEmissive) {
       targetCtx.fillStyle = 'rgba(5, 9, 22, 0.72)';
-      targetCtx.fillRect(cx - 210, cy - 68, 420, 136);
+      targetCtx.fillRect(cx - 148, cy - 48, 296, 96);
     }
 
-    targetCtx.shadowColor = '#3b82f6';
-    targetCtx.shadowBlur = isEmissive ? 28 : 18;
-    targetCtx.strokeStyle = isEmissive ? '#93c5fd' : '#60a5fa';
-    targetCtx.lineWidth = isEmissive ? 6 : 5;
+    targetCtx.strokeStyle = 'rgba(59, 130, 246, 0.35)';
+    targetCtx.lineWidth = isEmissive ? 12 : 10;
     targetCtx.strokeText('IMAX', cx, cy);
 
-    targetCtx.shadowBlur = 0;
+    targetCtx.strokeStyle = isEmissive ? '#93c5fd' : '#60a5fa';
+    targetCtx.lineWidth = isEmissive ? 4.5 : 3.8;
+    targetCtx.strokeText('IMAX', cx, cy);
+
     targetCtx.strokeStyle = '#e0f2fe';
-    targetCtx.lineWidth = 2.2;
+    targetCtx.lineWidth = 1.6;
     targetCtx.strokeText('IMAX', cx, cy);
     targetCtx.restore();
   };
@@ -209,12 +209,12 @@ export function createImaxWallMaps(maxAnisotropy = 4): {
 
   const map = new THREE.CanvasTexture(albedoCanvas);
   map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = Math.min(maxAnisotropy, 8);
+  map.anisotropy = Math.min(maxAnisotropy, 4);
   map.needsUpdate = true;
 
   const emissiveMap = new THREE.CanvasTexture(emisCanvas);
   emissiveMap.colorSpace = THREE.SRGBColorSpace;
-  emissiveMap.anisotropy = Math.min(maxAnisotropy, 8);
+  emissiveMap.anisotropy = Math.min(maxAnisotropy, 4);
   emissiveMap.needsUpdate = true;
 
   return { map, emissiveMap };
@@ -227,8 +227,8 @@ export function createAtmosWaveWallMaps(maxAnisotropy = 4): {
   map: THREE.CanvasTexture;
   emissiveMap: THREE.CanvasTexture;
 } {
-  const w = 1536;
-  const h = 512;
+  const w = 1024;
+  const h = 384;
 
   const albedoCanvas = document.createElement('canvas');
   albedoCanvas.width = w;
@@ -240,7 +240,6 @@ export function createAtmosWaveWallMaps(maxAnisotropy = 4): {
   emisCanvas.height = h;
   const ectx = emisCanvas.getContext('2d')!;
 
-  // Rich theater-crimson gradient wall
   const grad = ctx.createLinearGradient(0, 0, 0, h);
   grad.addColorStop(0, '#36060d');
   grad.addColorStop(0.28, '#7a0c1c');
@@ -250,15 +249,13 @@ export function createAtmosWaveWallMaps(maxAnisotropy = 4): {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
 
-  // Dark acoustic wainscoting band along lower wall
   ctx.fillStyle = '#140f11';
   ctx.fillRect(0, h * 0.84, w, h * 0.16);
 
   ectx.fillStyle = '#000000';
   ectx.fillRect(0, 0, w, h);
 
-  // Flowing multi-strand acoustic wave mesh (matching Photo 2!)
-  const strandCount = 26;
+  const strandCount = 22;
   const drawWaves = (targetCtx: CanvasRenderingContext2D, isEmissive: boolean) => {
     targetCtx.save();
     for (let s = 0; s < strandCount; s++) {
@@ -266,22 +263,22 @@ export function createAtmosWaveWallMaps(maxAnisotropy = 4): {
       targetCtx.beginPath();
       for (let px = 0; px <= w; px += 12) {
         const u = px / w;
-        const mainWave = Math.sin(u * Math.PI * 3.1 + t * 1.45) * 95;
-        const secondaryWave = Math.cos(u * Math.PI * 5.2 - t * 2.1) * 38;
+        const mainWave = Math.sin(u * Math.PI * 3.1 + t * 1.45) * 72;
+        const secondaryWave = Math.cos(u * Math.PI * 5.2 - t * 2.1) * 28;
         const envelope = 0.55 + 0.45 * Math.sin(u * Math.PI * 2.0 + 0.6);
-        const offsetSpread = (t - 0.5) * 145 * envelope;
+        const offsetSpread = (t - 0.5) * 108 * envelope;
         const y = h * 0.46 + mainWave * 0.72 + secondaryWave * 0.48 + offsetSpread;
         if (px === 0) targetCtx.moveTo(px, y);
         else targetCtx.lineTo(px, y);
       }
 
       const alpha = isEmissive
-        ? 0.28 + Math.sin(t * Math.PI) * 0.42
-        : 0.35 + Math.sin(t * Math.PI) * 0.45;
+        ? 0.32 + Math.sin(t * Math.PI) * 0.46
+        : 0.38 + Math.sin(t * Math.PI) * 0.45;
       targetCtx.strokeStyle = isEmissive
         ? `rgba(255, 195, 200, ${alpha.toFixed(2)})`
         : `rgba(255, 215, 218, ${alpha.toFixed(2)})`;
-      targetCtx.lineWidth = s % 5 === 0 ? 2.1 : 1.15;
+      targetCtx.lineWidth = s % 5 === 0 ? 1.8 : 1.05;
       targetCtx.stroke();
     }
     targetCtx.restore();
@@ -292,12 +289,132 @@ export function createAtmosWaveWallMaps(maxAnisotropy = 4): {
 
   const map = new THREE.CanvasTexture(albedoCanvas);
   map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = Math.min(maxAnisotropy, 8);
+  map.anisotropy = Math.min(maxAnisotropy, 4);
   map.needsUpdate = true;
 
   const emissiveMap = new THREE.CanvasTexture(emisCanvas);
   emissiveMap.colorSpace = THREE.SRGBColorSpace;
-  emissiveMap.anisotropy = Math.min(maxAnisotropy, 8);
+  emissiveMap.anisotropy = Math.min(maxAnisotropy, 4);
+  emissiveMap.needsUpdate = true;
+
+  return { map, emissiveMap };
+}
+
+/**
+ * Photo 3 — Faceted Triangular Crimson Acoustic Panels + Pinpoint Ruby LED Starbursts
+ * Baked into ultra-fast albedo + emissive maps (2 draw calls total instead of 130+ meshes/sprites!)
+ */
+export function createVelvetFacetedWallMaps(maxAnisotropy = 4): {
+  map: THREE.CanvasTexture;
+  emissiveMap: THREE.CanvasTexture;
+} {
+  const w = 1024;
+  const h = 384;
+
+  const albedoCanvas = document.createElement('canvas');
+  albedoCanvas.width = w;
+  albedoCanvas.height = h;
+  const ctx = albedoCanvas.getContext('2d')!;
+
+  const emisCanvas = document.createElement('canvas');
+  emisCanvas.width = w;
+  emisCanvas.height = h;
+  const ectx = emisCanvas.getContext('2d')!;
+
+  ctx.fillStyle = '#120709';
+  ctx.fillRect(0, 0, w, h);
+
+  ectx.fillStyle = '#000000';
+  ectx.fillRect(0, 0, w, h);
+
+  // 5 architectural faceted panel bays along the wall length
+  const bayCount = 5;
+  const bayW = w / bayCount;
+  const panelTop = 26;
+  const panelBot = h - 54;
+
+  for (let i = 0; i < bayCount; i++) {
+    const x0 = i * bayW + 8;
+    const x1 = (i + 1) * bayW - 8;
+    const mx = (x0 + x1) / 2;
+    const my = (panelTop + panelBot) / 2;
+
+    // 4 subtle tonal crimson acoustic triangles per bay (Photo 3!)
+    const tris: Array<{ pts: [number, number][]; col: string }> = [
+      { pts: [[x0, panelTop], [x1, panelTop], [mx + 14, my - 12]], col: i % 2 === 0 ? '#6e1e23' : '#63191e' },
+      { pts: [[x0, panelTop], [mx + 14, my - 12], [x0, panelBot]], col: i % 2 === 0 ? '#5c171c' : '#6a1c21' },
+      { pts: [[x1, panelTop], [x1, panelBot], [mx + 14, my - 12]], col: i % 2 === 0 ? '#541419' : '#5e181d' },
+      { pts: [[x0, panelBot], [mx + 14, my - 12], [x1, panelBot]], col: i % 2 === 0 ? '#661a1f' : '#58151a' },
+    ];
+
+    for (const tri of tris) {
+      ctx.beginPath();
+      ctx.moveTo(tri.pts[0][0], tri.pts[0][1]);
+      ctx.lineTo(tri.pts[1][0], tri.pts[1][1]);
+      ctx.lineTo(tri.pts[2][0], tri.pts[2][1]);
+      ctx.closePath();
+      ctx.fillStyle = tri.col;
+      ctx.fill();
+      ctx.strokeStyle = '#090406';
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+    }
+
+    // Additional crisp diagonal architectural seam across each bay
+    ctx.strokeStyle = '#090406';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x0, panelTop + 55);
+    ctx.lineTo(x1, panelBot - 45);
+    ctx.stroke();
+
+    // Pinpoint Ruby-Red LED Starburst Nodes at panel vertices (zero sprite overdraw!)
+    const nodes: [number, number][] = [
+      [mx + 14, my - 12],
+      [x0 + (x1 - x0) * 0.28, panelTop + 68],
+      [x0 + (x1 - x0) * 0.74, panelTop + 92],
+      [x0 + (x1 - x0) * 0.32, panelBot - 64],
+      [x0 + (x1 - x0) * 0.76, panelBot - 52],
+    ];
+
+    for (const [nx, ny] of nodes) {
+      const drawStar = (targetCtx: CanvasRenderingContext2D, radius: number) => {
+        const g = targetCtx.createRadialGradient(nx, ny, 1, nx, ny, radius);
+        g.addColorStop(0, 'rgba(255, 240, 240, 1)');
+        g.addColorStop(0.16, 'rgba(255, 58, 72, 0.95)');
+        g.addColorStop(0.45, 'rgba(230, 24, 38, 0.36)');
+        g.addColorStop(1, 'rgba(200, 0, 20, 0)');
+        targetCtx.fillStyle = g;
+        targetCtx.fillRect(nx - radius, ny - radius, radius * 2, radius * 2);
+
+        // 4-point optical lens flare cross
+        targetCtx.strokeStyle = 'rgba(255, 160, 165, 0.65)';
+        targetCtx.lineWidth = 1.4;
+        targetCtx.beginPath();
+        targetCtx.moveTo(nx - radius * 0.75, ny);
+        targetCtx.lineTo(nx + radius * 0.75, ny);
+        targetCtx.moveTo(nx, ny - radius * 0.75);
+        targetCtx.lineTo(nx, ny + radius * 0.75);
+        targetCtx.stroke();
+      };
+
+      drawStar(ctx, 26);
+      drawStar(ectx, 30);
+    }
+  }
+
+  // Dark acoustic wainscoting band along bottom
+  ctx.fillStyle = '#0e0709';
+  ctx.fillRect(0, h - 46, w, 46);
+
+  const map = new THREE.CanvasTexture(albedoCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = Math.min(maxAnisotropy, 4);
+  map.needsUpdate = true;
+
+  const emissiveMap = new THREE.CanvasTexture(emisCanvas);
+  emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  emissiveMap.anisotropy = Math.min(maxAnisotropy, 4);
   emissiveMap.needsUpdate = true;
 
   return { map, emissiveMap };
@@ -308,36 +425,34 @@ export function createAtmosWaveWallMaps(maxAnisotropy = 4): {
  */
 export function createSwirlVelvetCarpetTexture(maxAnisotropy = 4): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
+  canvas.width = 256;
+  canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
 
   ctx.fillStyle = '#5f1215';
-  ctx.fillRect(0, 0, 512, 512);
+  ctx.fillRect(0, 0, 256, 256);
 
-  // Subtle fiber mottling
-  for (let i = 0; i < 3200; i++) {
-    const x = (i * 71) % 512;
-    const y = (i * 139) % 512;
+  for (let i = 0; i < 900; i++) {
+    const x = (i * 53) % 256;
+    const y = (i * 97) % 256;
     ctx.fillStyle = i % 3 === 0 ? 'rgba(140, 28, 30, 0.35)' : 'rgba(42, 6, 8, 0.35)';
-    ctx.fillRect(x, y, 3, 3);
+    ctx.fillRect(x, y, 2, 2);
   }
 
-  // Sweeping interlocking gold-orange architectural carpet arcs
-  ctx.strokeStyle = 'rgba(235, 165, 95, 0.38)';
-  ctx.lineWidth = 2.6;
+  ctx.strokeStyle = 'rgba(235, 165, 95, 0.42)';
+  ctx.lineWidth = 1.6;
   const rings = [
-    [120, 120, 110],
-    [360, 140, 130],
-    [240, 340, 140],
-    [80, 420, 95],
-    [430, 390, 105],
-    [256, 90, 88],
+    [60, 60, 54],
+    [180, 70, 64],
+    [120, 170, 68],
+    [40, 210, 46],
+    [214, 195, 52],
+    [128, 45, 44],
   ];
   for (const [cx, cy, r] of rings) {
     for (let k = 0; k < 2; k++) {
       ctx.beginPath();
-      ctx.arc(cx, cy, r - k * 14, 0, Math.PI * 2);
+      ctx.arc(cx, cy, r - k * 8, 0, Math.PI * 2);
       ctx.stroke();
     }
   }
@@ -347,7 +462,7 @@ export function createSwirlVelvetCarpetTexture(maxAnisotropy = 4): THREE.CanvasT
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(7, 9);
-  tex.anisotropy = Math.min(maxAnisotropy, 8);
+  tex.anisotropy = Math.min(maxAnisotropy, 4);
   tex.needsUpdate = true;
   return tex;
 }
@@ -357,22 +472,22 @@ export function createSwirlVelvetCarpetTexture(maxAnisotropy = 4): THREE.CanvasT
  */
 export function createSpeckledCarpetTexture(maxAnisotropy = 4): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
+  canvas.width = 256;
+  canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
 
   ctx.fillStyle = '#2d2623';
-  ctx.fillRect(0, 0, 512, 512);
+  ctx.fillRect(0, 0, 256, 256);
 
-  for (let i = 0; i < 6500; i++) {
-    const x = (i * 89 + (i % 7) * 13) % 512;
-    const y = (i * 151 + (i % 11) * 9) % 512;
+  for (let i = 0; i < 1800; i++) {
+    const x = (i * 59 + (i % 7) * 7) % 256;
+    const y = (i * 101 + (i % 11) * 5) % 256;
     const tone = i % 4;
     if (tone === 0) ctx.fillStyle = 'rgba(130, 112, 98, 0.25)';
     else if (tone === 1) ctx.fillStyle = 'rgba(85, 72, 62, 0.28)';
     else if (tone === 2) ctx.fillStyle = 'rgba(20, 16, 15, 0.32)';
     else ctx.fillStyle = 'rgba(165, 145, 128, 0.14)';
-    ctx.fillRect(x, y, 2.5, 2.5);
+    ctx.fillRect(x, y, 2, 2);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -380,7 +495,7 @@ export function createSpeckledCarpetTexture(maxAnisotropy = 4): THREE.CanvasText
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(8, 10);
-  tex.anisotropy = Math.min(maxAnisotropy, 8);
+  tex.anisotropy = Math.min(maxAnisotropy, 4);
   tex.needsUpdate = true;
   return tex;
 }
@@ -390,21 +505,21 @@ export function createSpeckledCarpetTexture(maxAnisotropy = 4): THREE.CanvasText
  */
 export function createImaxCarpetTexture(maxAnisotropy = 4): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
+  canvas.width = 256;
+  canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
 
   ctx.fillStyle = '#111524';
-  ctx.fillRect(0, 0, 512, 512);
+  ctx.fillRect(0, 0, 256, 256);
 
-  for (let y = 0; y < 512; y += 16) {
-    ctx.fillStyle = y % 32 === 0 ? 'rgba(40, 62, 118, 0.16)' : 'rgba(8, 10, 18, 0.32)';
-    ctx.fillRect(0, y, 512, 8);
+  for (let y = 0; y < 256; y += 8) {
+    ctx.fillStyle = y % 16 === 0 ? 'rgba(40, 62, 118, 0.16)' : 'rgba(8, 10, 18, 0.32)';
+    ctx.fillRect(0, y, 256, 4);
   }
 
-  for (let i = 0; i < 4200; i++) {
-    const x = (i * 67) % 512;
-    const y = (i * 127) % 512;
+  for (let i = 0; i < 1200; i++) {
+    const x = (i * 47) % 256;
+    const y = (i * 89) % 256;
     ctx.fillStyle = i % 2 === 0 ? 'rgba(120, 160, 235, 0.08)' : 'rgba(4, 6, 12, 0.3)';
     ctx.fillRect(x, y, 2, 2);
   }
@@ -414,141 +529,71 @@ export function createImaxCarpetTexture(maxAnisotropy = 4): THREE.CanvasTexture 
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(8, 10);
-  tex.anisotropy = Math.min(maxAnisotropy, 8);
+  tex.anisotropy = Math.min(maxAnisotropy, 4);
   tex.needsUpdate = true;
   return tex;
 }
 
 /**
  * Procedural Seat Upholstery Micro-Grain Bump Map + Tufted Stitching Map
- * Makes leather & velvet seats catch real specular highlights along pleats and bolsters!
  */
 export function createSeatUpholsteryMaps(maxAnisotropy = 4): {
   stitchMap: THREE.CanvasTexture;
-  bumpMap: THREE.CanvasTexture;
 } {
-  const size = 256;
+  const size = 128;
   const stitchCanvas = document.createElement('canvas');
   stitchCanvas.width = size;
   stitchCanvas.height = size;
   const sctx = stitchCanvas.getContext('2d')!;
 
-  // Soft neutral white base so per-instance color multiplies cleanly
   sctx.fillStyle = '#f2f2f2';
   sctx.fillRect(0, 0, size, size);
 
-  // Subtle vertical side bolster shadow shading & horizontal tufted pleats
   const sideShade = sctx.createLinearGradient(0, 0, size, 0);
-  sideShade.addColorStop(0, 'rgba(0,0,0,0.22)');
-  sideShade.addColorStop(0.14, 'rgba(255,255,255,0.06)');
+  sideShade.addColorStop(0, 'rgba(0,0,0,0.24)');
+  sideShade.addColorStop(0.16, 'rgba(255,255,255,0.06)');
   sideShade.addColorStop(0.5, 'rgba(255,255,255,0.08)');
-  sideShade.addColorStop(0.86, 'rgba(255,255,255,0.06)');
-  sideShade.addColorStop(1, 'rgba(0,0,0,0.22)');
+  sideShade.addColorStop(0.84, 'rgba(255,255,255,0.06)');
+  sideShade.addColorStop(1, 'rgba(0,0,0,0.24)');
   sctx.fillStyle = sideShade;
   sctx.fillRect(0, 0, size, size);
 
-  // Horizontal stitched cushion seams
-  const seams = [64, 128, 188];
+  const seams = [32, 64, 94];
   for (const sy of seams) {
-    const seamGrad = sctx.createLinearGradient(0, sy - 8, 0, sy + 8);
+    const seamGrad = sctx.createLinearGradient(0, sy - 4, 0, sy + 4);
     seamGrad.addColorStop(0, 'rgba(0,0,0,0)');
     seamGrad.addColorStop(0.5, 'rgba(0,0,0,0.28)');
     seamGrad.addColorStop(1, 'rgba(0,0,0,0)');
     sctx.fillStyle = seamGrad;
-    sctx.fillRect(14, sy - 8, size - 28, 16);
-  }
-
-  // Leather / velvet micro-grain bump texture (linear grayscale)
-  const bumpCanvas = document.createElement('canvas');
-  bumpCanvas.width = size;
-  bumpCanvas.height = size;
-  const bctx = bumpCanvas.getContext('2d')!;
-  bctx.fillStyle = '#808080';
-  bctx.fillRect(0, 0, size, size);
-
-  for (let i = 0; i < 6000; i++) {
-    const x = (i * 47 + (i % 13) * 5) % size;
-    const y = (i * 101 + (i % 17) * 3) % size;
-    const v = 112 + (i % 34);
-    bctx.fillStyle = `rgb(${v},${v},${v})`;
-    bctx.fillRect(x, y, 2, 2);
-  }
-  // Pressed horizontal tuft grooves in bump map
-  for (const sy of seams) {
-    bctx.fillStyle = '#383838';
-    bctx.fillRect(12, sy - 2, size - 24, 4);
+    sctx.fillRect(8, sy - 4, size - 16, 8);
   }
 
   const stitchMap = new THREE.CanvasTexture(stitchCanvas);
   stitchMap.colorSpace = THREE.SRGBColorSpace;
-  stitchMap.anisotropy = Math.min(maxAnisotropy, 8);
+  stitchMap.anisotropy = Math.min(maxAnisotropy, 4);
   stitchMap.needsUpdate = true;
 
-  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
-  bumpMap.wrapS = THREE.RepeatWrapping;
-  bumpMap.wrapT = THREE.RepeatWrapping;
-  bumpMap.needsUpdate = true;
-
-  return { stitchMap, bumpMap };
-}
-
-/**
- * Soft radial optical glow sprite texture (for Photo 3 ruby LED starbursts & downlights)
- */
-export function createOpticalStarburstTexture(): THREE.CanvasTexture {
-  const size = 128;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.clearRect(0, 0, size, size);
-  const cx = size / 2;
-  const cy = size / 2;
-
-  // Soft optical halo
-  const halo = ctx.createRadialGradient(cx, cy, 1, cx, cy, size * 0.48);
-  halo.addColorStop(0, 'rgba(255, 255, 255, 1)');
-  halo.addColorStop(0.16, 'rgba(255, 220, 220, 0.85)');
-  halo.addColorStop(0.42, 'rgba(255, 90, 90, 0.25)');
-  halo.addColorStop(1, 'rgba(255, 0, 0, 0)');
-  ctx.fillStyle = halo;
-  ctx.fillRect(0, 0, size, size);
-
-  // Subtle 4-point optical diffraction cross (just like Photo 3!)
-  ctx.strokeStyle = 'rgba(255, 230, 230, 0.45)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(cx - 46, cy);
-  ctx.lineTo(cx + 46, cy);
-  ctx.moveTo(cx, cy - 46);
-  ctx.lineTo(cx, cy + 46);
-  ctx.stroke();
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
+  return { stitchMap };
 }
 
 export function createExitSignTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 96;
+  canvas.width = 192;
+  canvas.height = 72;
   const ctx = canvas.getContext('2d')!;
 
   ctx.fillStyle = '#071f14';
-  ctx.fillRect(0, 0, 256, 96);
+  ctx.fillRect(0, 0, 192, 72);
 
   ctx.strokeStyle = '#34d399';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(4, 4, 248, 88);
+  ctx.lineWidth = 3;
+  ctx.strokeRect(3, 3, 186, 66);
 
   ctx.fillStyle = '#6ee7b7';
-  ctx.font = '700 44px "Plus Jakarta Sans", sans-serif';
+  ctx.font = '700 34px "Plus Jakarta Sans", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('EXIT', 128, 50);
+  ctx.fillText('EXIT', 96, 38);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -558,24 +603,24 @@ export function createExitSignTexture(): THREE.CanvasTexture {
 
 export function createRowBadgeTexture(label: string, accentHex = '#f8d28c'): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 96;
-  canvas.height = 96;
+  canvas.width = 64;
+  canvas.height = 64;
   const ctx = canvas.getContext('2d')!;
 
   ctx.fillStyle = '#121218';
-  ctx.fillRect(0, 0, 96, 96);
+  ctx.fillRect(0, 0, 64, 64);
 
   ctx.strokeStyle = accentHex;
   ctx.globalAlpha = 0.55;
-  ctx.lineWidth = 4;
-  ctx.strokeRect(6, 6, 84, 84);
+  ctx.lineWidth = 3;
+  ctx.strokeRect(4, 4, 56, 56);
   ctx.globalAlpha = 1;
 
   ctx.fillStyle = '#f8f5ef';
-  ctx.font = '600 48px "JetBrains Mono", monospace';
+  ctx.font = '600 32px "JetBrains Mono", monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(label, 48, 51);
+  ctx.fillText(label, 32, 34);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -592,22 +637,25 @@ export interface DynamicScreenRenderer {
 }
 
 export function createDynamicScreenRenderer(maxAnisotropy = 4): DynamicScreenRenderer {
+  // Compact GPU-friendly cinema canvas (640x276 = 75% less upload bandwidth, crisp with LinearFilter)
   const canvas = document.createElement('canvas');
-  canvas.width = 1280;
-  canvas.height = 552;
+  canvas.width = 640;
+  canvas.height = 276;
   const ctx = canvas.getContext('2d')!;
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = Math.min(maxAnisotropy, 8);
+  texture.anisotropy = Math.min(maxAnisotropy, 4);
   texture.minFilter = THREE.LinearFilter;
   texture.magFilter = THREE.LinearFilter;
+  texture.generateMipmaps = false;
 
   let currentImg: HTMLImageElement | null = null;
   let currentTitle = 'Solaris Drift';
   let currentFormat = 'IMAX 70mm Laser';
   let currentAccent = '#e5a93c';
   let switchTimestamp = 0;
+  let hasDrawnPaused = false;
 
   const drawFallbackFrame = (t: number) => {
     const grad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
@@ -619,7 +667,7 @@ export function createDynamicScreenRenderer(maxAnisotropy = 4): DynamicScreenRen
 
     const cx = canvas.width * (0.5 + Math.sin(t * 0.25) * 0.08);
     const cy = canvas.height * 0.5;
-    const rad = ctx.createRadialGradient(cx, cy, 20, cx, cy, 480);
+    const rad = ctx.createRadialGradient(cx, cy, 10, cx, cy, 240);
     rad.addColorStop(0, 'rgba(235, 178, 86, 0.35)');
     rad.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = rad;
@@ -634,9 +682,9 @@ export function createDynamicScreenRenderer(maxAnisotropy = 4): DynamicScreenRen
 
     if (currentImg && currentImg.complete && currentImg.naturalWidth > 0) {
       const motionT = playing ? elapsedSeconds : 0;
-      const zoom = 1.05 + Math.sin(motionT * 0.14) * 0.035;
-      const panX = Math.sin(motionT * 0.1) * 18;
-      const panY = Math.cos(motionT * 0.08) * 10;
+      const zoom = 1.05 + Math.sin(motionT * 0.14) * 0.032;
+      const panX = Math.sin(motionT * 0.1) * 9;
+      const panY = Math.cos(motionT * 0.08) * 5;
 
       const imgAspect = currentImg.naturalWidth / currentImg.naturalHeight;
       const targetAspect = w / h;
@@ -656,49 +704,33 @@ export function createDynamicScreenRenderer(maxAnisotropy = 4): DynamicScreenRen
       drawFallbackFrame(elapsedSeconds);
     }
 
-    // Subtle cinema lens vignette
-    const vig = ctx.createRadialGradient(w / 2, h / 2, h * 0.38, w / 2, h / 2, w * 0.62);
-    vig.addColorStop(0, 'rgba(0,0,0,0)');
-    vig.addColorStop(1, 'rgba(0,0,0,0.42)');
-    ctx.fillStyle = vig;
-    ctx.fillRect(0, 0, w, h);
-
-    if (playing) {
-      const sweepX = ((elapsedSeconds * 44) % (w + 360)) - 180;
-      const sheen = ctx.createLinearGradient(sweepX - 140, 0, sweepX + 140, 0);
-      sheen.addColorStop(0, 'rgba(255,245,225,0)');
-      sheen.addColorStop(0.5, 'rgba(255,245,225,0.03)');
-      sheen.addColorStop(1, 'rgba(255,245,225,0)');
-      ctx.fillStyle = sheen;
-      ctx.fillRect(0, 0, w, h);
-    }
+    const bottomGrad = ctx.createLinearGradient(0, h - 68, 0, h);
+    bottomGrad.addColorStop(0, 'rgba(0,0,0,0)');
+    bottomGrad.addColorStop(1, 'rgba(4,4,8,0.82)');
+    ctx.fillStyle = bottomGrad;
+    ctx.fillRect(0, h - 68, w, 68);
 
     const sinceSwitch = Math.max(0, performance.now() / 1000 - switchTimestamp);
-    const titleAlpha = sinceSwitch < 4 ? 0.92 : 0.58;
-    const bottomGrad = ctx.createLinearGradient(0, h - 130, 0, h);
-    bottomGrad.addColorStop(0, 'rgba(0,0,0,0)');
-    bottomGrad.addColorStop(1, 'rgba(4,4,8,0.78)');
-    ctx.fillStyle = bottomGrad;
-    ctx.fillRect(0, h - 130, w, 130);
+    const titleAlpha = sinceSwitch < 4 ? 0.94 : 0.65;
 
     ctx.save();
     ctx.globalAlpha = titleAlpha;
     ctx.fillStyle = '#f8f5ef';
-    ctx.font = '600 40px "Cormorant Garamond", Georgia, serif';
+    ctx.font = '600 22px "Cormorant Garamond", Georgia, serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'bottom';
-    ctx.fillText(currentTitle, 44, h - 42);
+    ctx.fillText(currentTitle, 22, h - 22);
 
     ctx.fillStyle = currentAccent;
-    ctx.font = '500 14px "JetBrains Mono", monospace';
-    ctx.fillText(`${currentFormat}  ·  NOW PROJECTING`, 46, h - 18);
+    ctx.font = '500 9px "JetBrains Mono", monospace';
+    ctx.fillText(`${currentFormat}  ·  NOW PROJECTING`, 23, h - 10);
     ctx.restore();
 
     const progress = playing ? (elapsedSeconds % 24) / 24 : 0.34;
-    ctx.fillStyle = 'rgba(255,255,255,0.12)';
-    ctx.fillRect(44, h - 6, w - 88, 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+    ctx.fillRect(22, h - 4, w - 44, 2);
     ctx.fillStyle = currentAccent;
-    ctx.fillRect(44, h - 6, (w - 88) * progress, 2);
+    ctx.fillRect(22, h - 4, (w - 44) * progress, 2);
 
     texture.needsUpdate = true;
   };
@@ -711,11 +743,13 @@ export function createDynamicScreenRenderer(maxAnisotropy = 4): DynamicScreenRen
       currentFormat = format;
       currentAccent = accentHex;
       switchTimestamp = performance.now() / 1000;
+      hasDrawnPaused = false;
 
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => {
         currentImg = img;
+        hasDrawnPaused = false;
         renderCanvas(0, true);
       };
       img.onerror = () => {
@@ -726,7 +760,15 @@ export function createDynamicScreenRenderer(maxAnisotropy = 4): DynamicScreenRen
       renderCanvas(0, true);
     },
     updateFrame(elapsedSeconds: number, playing: boolean) {
-      renderCanvas(elapsedSeconds, playing);
+      if (!playing) {
+        if (!hasDrawnPaused) {
+          renderCanvas(elapsedSeconds, false);
+          hasDrawnPaused = true;
+        }
+        return;
+      }
+      hasDrawnPaused = false;
+      renderCanvas(elapsedSeconds, true);
     },
     dispose() {
       texture.dispose();
