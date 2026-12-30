@@ -1,0 +1,597 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { BookingRecord, SeatMapSnapshot } from '../server/store/cinemaStore';
+import {
+  fetchSeatSnapshot,
+  fetchShowtimesCatalog,
+  getClientSessionId,
+  releaseSeatLocks,
+  submitBooking,
+  syncSeatLocks,
+} from './api/cinemaApi';
+import { BookingHUD } from './components/BookingHUD';
+import { CheckoutModal } from './components/CheckoutModal';
+import { ShowtimeDrawer } from './components/ShowtimeDrawer';
+import type { CameraMode, SectionFocus } from './scene/CameraRig';
+import { CinemaCanvas } from './scene/CinemaCanvas';
+import {
+  HALL_THEMES,
+  MOVIES,
+  SEAT_BY_ID,
+  SHOWTIMES,
+  THEATRE_SEATS,
+  TIER_SPECS,
+  type HallThemeId,
+  type MovieInfo,
+  type SeatDefinition,
+  type ShowtimeInfo,
+} from './shared/theatreConfig';
+
+const MAX_SEATS = 8;
+
+export default function App() {
+  const sessionId = useMemo(() => getClientSessionId(), []);
+
+  // Catalog & active screening
+  const [movies, setMovies] = useState<MovieInfo[]>(MOVIES);
+  const [showtimes, setShowtimes] = useState<ShowtimeInfo[]>(SHOWTIMES);
+  const [activeShowtimeId, setActiveShowtimeId] = useState<string>(SHOWTIMES[0].id);
+  const [showtimeDrawerOpen, setShowtimeDrawerOpen] = useState(false);
+
+  // Live seat availability from Express backend
+  const [bookedSeats, setBookedSeats] = useState<string[]>([]);
+  const [lockedByOthers, setLockedByOthers] = useState<string[]>([]);
+  const [selectedSeatIds, setSelectedSeatIds] = useState<string[]>([]);
+  const [lockExpiresAt, setLockExpiresAt] = useState<string | null>(null);
+  const [holdSecondsLeft, setHoldSecondsLeft] = useState<number | null>(null);
+
+  // 3D viewport & camera state
+  const [hallTheme, setHallTheme] = useState<HallThemeId>('imax');
+  const [colorMode, setColorMode] = useState<'realistic' | 'tiers'>('realistic');
+  const [cameraMode, setCameraMode] = useState<CameraMode>('orbit');
+  const [sectionFocus, setSectionFocus] = useState<SectionFocus>('overview');
+  const [transitionNonce, setTransitionNonce] = useState(0);
+  const [povSeatId, setPovSeatId] = useState<string>('G10');
+  const [houseLights, setHouseLights] = useState<'dim' | 'bright'>('dim');
+  const [trailerPlaying, setTrailerPlaying] = useState(true);
+  const [hudCollapsed, setHudCollapsed] = useState(false);
+
+  // Hover tooltip state
+  const [hoveredSeat, setHoveredSeat] = useState<SeatDefinition | null>(null);
+  const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number } | null>(null);
+
+  // Checkout & notification state
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [submittingBooking, setSubmittingBooking] = useState(false);
+  const [bookingError, setBookingError] = useState<string | null>(null);
+  const [confirmedBooking, setConfirmedBooking] = useState<BookingRecord | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMessage(null);
+    }, 3400);
+  }, []);
+
+  // Load catalog on mount
+  useEffect(() => {
+    let active = true;
+    fetchShowtimesCatalog().then((data) => {
+      if (!active) return;
+      if (data.movies.length > 0) setMovies(data.movies);
+      if (data.showtimes.length > 0) setShowtimes(data.showtimes);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const applySnapshot = useCallback((snap: SeatMapSnapshot) => {
+    setBookedSeats(snap.bookedSeats);
+    setLockedByOthers(snap.lockedByOthers);
+    setSelectedSeatIds(snap.lockedByMe);
+    setLockExpiresAt(snap.myLockExpiresAt);
+  }, []);
+
+  // Load & periodically refresh seat availability for active showtime
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const snap = await fetchSeatSnapshot(activeShowtimeId, sessionId);
+        if (!cancelled) applySnapshot(snap);
+      } catch {
+        // Keep current view state on transient failure
+      }
+    };
+    load();
+    const interval = window.setInterval(load, 15000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [activeShowtimeId, sessionId, applySnapshot]);
+
+  // Live countdown timer for temporary seat holds
+  useEffect(() => {
+    if (!lockExpiresAt || selectedSeatIds.length === 0) {
+      setHoldSecondsLeft(null);
+      return;
+    }
+
+    const tick = () => {
+      const diffSec = Math.ceil((new Date(lockExpiresAt).getTime() - Date.now()) / 1000);
+      if (diffSec <= 0) {
+        setHoldSecondsLeft(0);
+        setSelectedSeatIds([]);
+        setLockExpiresAt(null);
+        showToast('Your temporary seat hold expired.');
+        fetchSeatSnapshot(activeShowtimeId, sessionId).then(applySnapshot).catch(() => {});
+      } else {
+        setHoldSecondsLeft(diffSec);
+      }
+    };
+
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [lockExpiresAt, selectedSeatIds.length, activeShowtimeId, sessionId, applySnapshot, showToast]);
+
+  // Keyboard shortcuts: Esc exits POV/modals, R resets camera, T toggles Top View, H toggles HUD
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        if (checkoutOpen) {
+          setCheckoutOpen(false);
+        } else if (showtimeDrawerOpen) {
+          setShowtimeDrawerOpen(false);
+        } else if (cameraMode === 'pov') {
+          setCameraMode('orbit');
+          setTransitionNonce((n) => n + 1);
+        }
+      } else if (e.key === 'r' || e.key === 'R') {
+        setCameraMode('orbit');
+        setSectionFocus('overview');
+        setTransitionNonce((n) => n + 1);
+      } else if (e.key === 't' || e.key === 'T') {
+        setCameraMode((prev) => (prev === 'top' ? 'orbit' : 'top'));
+        setTransitionNonce((n) => n + 1);
+      } else if (e.key === 'h' || e.key === 'H') {
+        setHudCollapsed((prev) => !prev);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [cameraMode, checkoutOpen, showtimeDrawerOpen]);
+
+  const activeShowtime = useMemo(
+    () => showtimes.find((s) => s.id === activeShowtimeId) ?? showtimes[0],
+    [showtimes, activeShowtimeId]
+  );
+
+  const activeMovie = useMemo(
+    () => movies.find((m) => m.id === activeShowtime.movieId) ?? movies[0],
+    [movies, activeShowtime]
+  );
+
+  const bookedSet = useMemo(() => new Set(bookedSeats), [bookedSeats]);
+  const lockedOthersSet = useMemo(() => new Set(lockedByOthers), [lockedByOthers]);
+  const selectedSet = useMemo(() => new Set(selectedSeatIds), [selectedSeatIds]);
+
+  const selectedSeats = useMemo(
+    () =>
+      selectedSeatIds
+        .map((id) => SEAT_BY_ID.get(id))
+        .filter((s): s is SeatDefinition => Boolean(s)),
+    [selectedSeatIds]
+  );
+
+  const povSeat = useMemo(
+    () => SEAT_BY_ID.get(povSeatId) ?? SEAT_BY_ID.get('G10') ?? THEATRE_SEATS[0],
+    [povSeatId]
+  );
+
+  const availableCount =
+    THEATRE_SEATS.length - bookedSet.size - lockedOthersSet.size;
+
+  const persistSelection = useCallback(
+    async (nextIds: string[]) => {
+      // Optimistic local update for zero-latency 3D color feedback
+      setSelectedSeatIds(nextIds);
+      try {
+        const snap =
+          nextIds.length === 0
+            ? await releaseSeatLocks(activeShowtimeId, sessionId)
+            : await syncSeatLocks(activeShowtimeId, nextIds, sessionId);
+        applySnapshot(snap);
+      } catch (err) {
+        showToast(
+          err instanceof Error ? err.message : 'Unable to lock selected seat.'
+        );
+        const snap = await fetchSeatSnapshot(activeShowtimeId, sessionId).catch(
+          () => null
+        );
+        if (snap) applySnapshot(snap);
+      }
+    },
+    [activeShowtimeId, sessionId, applySnapshot, showToast]
+  );
+
+  const handleSelectSeat = useCallback(
+    (seat: SeatDefinition) => {
+      if (bookedSet.has(seat.id) || lockedOthersSet.has(seat.id)) {
+        // Still allow inspecting sightline from a booked seat if in POV mode, otherwise inform user
+        setPovSeatId(seat.id);
+        showToast(`Seat ${seat.id} is already reserved. Click Seat POV to inspect its sightline.`);
+        return;
+      }
+
+      setPovSeatId(seat.id);
+      if (selectedSet.has(seat.id)) {
+        const nextIds = selectedSeatIds.filter((id) => id !== seat.id);
+        void persistSelection(nextIds);
+      } else {
+        if (selectedSeatIds.length >= MAX_SEATS) {
+          showToast(`Maximum ${MAX_SEATS} seats can be held per booking.`);
+          return;
+        }
+        const nextIds = [...selectedSeatIds, seat.id];
+        void persistSelection(nextIds);
+      }
+    },
+    [bookedSet, lockedOthersSet, selectedSet, selectedSeatIds, persistSelection, showToast]
+  );
+
+  const handleHoverSeat = useCallback(
+    (seat: SeatDefinition | null, pos: { x: number; y: number } | null) => {
+      setHoveredSeat(seat);
+      setTooltipPos(pos);
+    },
+    []
+  );
+
+  const handleChangeCameraMode = useCallback(
+    (mode: CameraMode) => {
+      if (mode === 'pov') {
+        const preferred =
+          selectedSeats[selectedSeats.length - 1]?.id ?? povSeatId ?? 'G10';
+        setPovSeatId(preferred);
+      }
+      setCameraMode(mode);
+      setTransitionNonce((n) => n + 1);
+    },
+    [selectedSeats, povSeatId]
+  );
+
+  const handleJumpSection = useCallback((section: SectionFocus) => {
+    setCameraMode('orbit');
+    setSectionFocus(section);
+    setTransitionNonce((n) => n + 1);
+  }, []);
+
+  const handleResetCamera = useCallback(() => {
+    setCameraMode('orbit');
+    setSectionFocus('overview');
+    setTransitionNonce((n) => n + 1);
+  }, []);
+
+  const handlePreviewSeatPov = useCallback((seat: SeatDefinition) => {
+    setPovSeatId(seat.id);
+    setCameraMode('pov');
+    setTransitionNonce((n) => n + 1);
+  }, []);
+
+  const handleStepPovSeat = useCallback(
+    (delta: -1 | 1) => {
+      const idx = THEATRE_SEATS.findIndex((s) => s.id === povSeat.id);
+      if (idx === -1) return;
+      const nextIdx = (idx + delta + THEATRE_SEATS.length) % THEATRE_SEATS.length;
+      setPovSeatId(THEATRE_SEATS[nextIdx].id);
+      setTransitionNonce((n) => n + 1);
+    },
+    [povSeat.id]
+  );
+
+  const handleSwitchMovieQuick = useCallback(
+    (movieId: string) => {
+      const firstShow = showtimes.find((s) => s.movieId === movieId);
+      if (!firstShow) return;
+      setActiveShowtimeId(firstShow.id);
+      setConfirmedBooking(null);
+      setBookingError(null);
+    },
+    [showtimes]
+  );
+
+  const handleConfirmBooking = useCallback(
+    async (customerName: string, customerEmail: string) => {
+      setSubmittingBooking(true);
+      setBookingError(null);
+      try {
+        const res = await submitBooking({
+          showtimeId: activeShowtimeId,
+          seatIds: selectedSeatIds,
+          customerName,
+          customerEmail,
+          sessionId,
+        });
+        setConfirmedBooking(res.booking);
+        applySnapshot(res.snapshot);
+      } catch (err) {
+        setBookingError(
+          err instanceof Error ? err.message : 'Unable to finalize booking.'
+        );
+      } finally {
+        setSubmittingBooking(false);
+      }
+    },
+    [activeShowtimeId, selectedSeatIds, sessionId, applySnapshot]
+  );
+
+  // Compute safe hovered tooltip coordinates so it never clips off-screen
+  const clampedTooltip = useMemo(() => {
+    if (!hoveredSeat || !tooltipPos || cameraMode === 'pov') return null;
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1440;
+    const x = Math.max(120, Math.min(vw - 120, tooltipPos.x));
+    const y = Math.max(84, tooltipPos.y - 18);
+    return { x, y };
+  }, [hoveredSeat, tooltipPos, cameraMode]);
+
+  const hoveredStatusText = useMemo(() => {
+    if (!hoveredSeat) return '';
+    if (bookedSet.has(hoveredSeat.id)) return 'Booked';
+    if (lockedOthersSet.has(hoveredSeat.id)) return 'Held by another guest';
+    if (selectedSet.has(hoveredSeat.id)) return 'Selected · Click to remove';
+    return 'Available · Click to select';
+  }, [hoveredSeat, bookedSet, lockedOthersSet, selectedSet]);
+
+  return (
+    <div className="relative w-screen h-screen overflow-hidden bg-[#07070b] select-none">
+      {/* === FULL-VIEWPORT 3D CINEMA CANVAS === */}
+      <CinemaCanvas
+        hallTheme={hallTheme}
+        colorMode={colorMode}
+        movie={activeMovie}
+        houseLights={houseLights}
+        trailerPlaying={trailerPlaying}
+        cameraMode={cameraMode}
+        sectionFocus={sectionFocus}
+        transitionNonce={transitionNonce}
+        bookedSet={bookedSet}
+        lockedOthersSet={lockedOthersSet}
+        selectedSet={selectedSet}
+        hoveredSeatId={hoveredSeat?.id ?? null}
+        povSeat={cameraMode === 'pov' ? povSeat : null}
+        onHoverSeat={handleHoverSeat}
+        onSelectSeat={handleSelectSeat}
+      />
+
+      {/* === TOP BAR (3-ZONE CONTRACT) === */}
+      <header className="fixed top-0 inset-x-0 z-20 h-14 px-5 md:px-7 bg-[#09090d]/92 border-b border-white/10 flex items-center justify-between gap-8">
+        {/* Zone 1: Single-line Brand Wordmark */}
+        <a
+          href="#top"
+          onClick={(e) => {
+            e.preventDefault();
+            handleResetCamera();
+          }}
+          className="font-display text-2xl font-semibold tracking-tight text-[#f8f5ef] whitespace-nowrap shrink-0"
+        >
+          Lumière
+        </a>
+
+        {/* Zone 2: Clean Single-Line Film & Showtime Navigation */}
+        <nav
+          aria-label="Now Showing"
+          className="hidden md:flex items-center gap-6 text-xs font-medium"
+        >
+          {movies.map((m) => {
+            const isActive = m.id === activeMovie.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => handleSwitchMovieQuick(m.id)}
+                className={`py-1 transition-colors whitespace-nowrap shrink-0 border-b ${
+                  isActive
+                    ? 'text-[#f8f5ef] border-[#d8a147]'
+                    : 'text-[#9e998f] border-transparent hover:text-[#f4f1ea]'
+                }`}
+              >
+                {m.title}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setShowtimeDrawerOpen(true)}
+            className="py-1 text-[#d8a147] hover:text-[#f0c06c] transition-colors whitespace-nowrap shrink-0 border-b border-transparent"
+          >
+            {activeShowtime.startTime} · All Showtimes
+          </button>
+        </nav>
+
+        {/* Zone 3: Single Primary Action */}
+        <div className="flex items-center shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              if (selectedSeats.length > 0) {
+                setConfirmedBooking(null);
+                setBookingError(null);
+                setCheckoutOpen(true);
+              } else {
+                setShowtimeDrawerOpen(true);
+              }
+            }}
+            className="px-4 py-2 rounded-lg text-xs font-semibold bg-[#d8a147] text-[#09090d] hover:bg-[#e7b45c] transition-colors whitespace-nowrap shrink-0"
+          >
+            {selectedSeats.length > 0
+              ? `Checkout (${selectedSeats.length})`
+              : 'Showtimes'}
+          </button>
+        </div>
+      </header>
+
+      {/* Subtle Unboxed Screening Context Line (Top-Left below header, zero occlusion) */}
+      {cameraMode !== 'pov' && (
+        <div className="fixed top-[66px] left-5 md:left-7 z-10 pointer-events-none">
+          <div className="flex items-center gap-2 text-xs text-[#c5c0b5]">
+            <span className="font-semibold text-[#f6f3ec]">{activeMovie.title}</span>
+            <span className="text-white/30" aria-hidden="true">·</span>
+            <span>{HALL_THEMES[hallTheme].name}</span>
+            <span className="text-white/30" aria-hidden="true">·</span>
+            <span className="font-mono-tabular">{activeShowtime.startTime}</span>
+            <span className="text-white/30" aria-hidden="true">·</span>
+            <span className="font-mono-tabular text-[#9e998f]">
+              {availableCount} seats open
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* === 3D HOVERED SEAT TOOLTIP === */}
+      {hoveredSeat && clampedTooltip && (
+        <div
+          className="fixed z-30 pointer-events-none -translate-x-1/2 -translate-y-full"
+          style={{ left: clampedTooltip.x, top: clampedTooltip.y }}
+        >
+          <div className="bg-[#0e0e15]/96 border border-white/16 rounded-lg px-3.5 py-2.5 shadow-2xl min-w-[196px]">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="font-mono-tabular text-sm font-semibold text-[#f8f5ef]">
+                Seat {hoveredSeat.id}
+              </span>
+              <span className="font-mono-tabular text-xs font-semibold text-[#e6b35c]">
+                ${hoveredSeat.price.toFixed(2)}
+              </span>
+            </div>
+            <div className="text-xs text-[#b5b0a6] mt-0.5">
+              Row {hoveredSeat.row} · {TIER_SPECS[hoveredSeat.tier].shortLabel}
+            </div>
+            <div className="text-[11px] text-[#9b968c] font-mono-tabular mt-1">
+              {hoveredSeat.sightlineRating} · {hoveredSeat.distanceToScreen}m
+            </div>
+            <div
+              className={`text-[11px] font-medium mt-1.5 pt-1.5 border-t border-white/10 ${
+                bookedSet.has(hoveredSeat.id)
+                  ? 'text-[#8e8980]'
+                  : lockedOthersSet.has(hoveredSeat.id)
+                    ? 'text-amber-300'
+                    : selectedSet.has(hoveredSeat.id)
+                      ? 'text-emerald-300'
+                      : 'text-[#e5e0d5]'
+              }`}
+            >
+              {hoveredStatusText}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Transient Feedback Toast */}
+      {toastMessage && (
+        <div className="fixed top-[68px] right-6 z-30 bg-[#14141d]/96 border border-white/15 rounded-lg px-4 py-2.5 text-xs text-[#f4f1ea] shadow-xl max-w-xs">
+          {toastMessage}
+        </div>
+      )}
+
+      {/* === UNIFIED COLLAPSIBLE BOTTOM HUD & POV OVERLAY === */}
+      <BookingHUD
+        collapsed={hudCollapsed}
+        onToggleCollapse={() => setHudCollapsed((c) => !c)}
+        hallTheme={hallTheme}
+        onChangeHallTheme={(next) => {
+          setHallTheme(next);
+          if (next === 'atmos') {
+            setCameraMode('orbit');
+            setSectionFocus('stage');
+            setTransitionNonce((n) => n + 1);
+          } else if (next === 'imax') {
+            setCameraMode('orbit');
+            setSectionFocus('overview');
+            setTransitionNonce((n) => n + 1);
+          } else {
+            setCameraMode('orbit');
+            setSectionFocus('front');
+            setTransitionNonce((n) => n + 1);
+          }
+        }}
+        colorMode={colorMode}
+        onToggleColorMode={() =>
+          setColorMode((prev) => (prev === 'realistic' ? 'tiers' : 'realistic'))
+        }
+        cameraMode={cameraMode}
+        sectionFocus={sectionFocus}
+        onChangeCameraMode={handleChangeCameraMode}
+        onJumpSection={handleJumpSection}
+        onResetCamera={handleResetCamera}
+        houseLights={houseLights}
+        onToggleHouseLights={() =>
+          setHouseLights((prev) => (prev === 'dim' ? 'bright' : 'dim'))
+        }
+        trailerPlaying={trailerPlaying}
+        onToggleTrailer={() => setTrailerPlaying((p) => !p)}
+        selectedSeats={selectedSeats}
+        povSeat={povSeat}
+        onPreviewSeatPov={handlePreviewSeatPov}
+        onRemoveSeat={(seatId) => {
+          const next = selectedSeatIds.filter((id) => id !== seatId);
+          void persistSelection(next);
+        }}
+        onClearSeats={() => void persistSelection([])}
+        onOpenCheckout={() => {
+          setConfirmedBooking(null);
+          setBookingError(null);
+          setCheckoutOpen(true);
+        }}
+        holdSecondsLeft={holdSecondsLeft}
+        onStepPovSeat={handleStepPovSeat}
+        onTogglePovSeatSelection={() => handleSelectSeat(povSeat)}
+        isPovSeatSelected={selectedSet.has(povSeat.id)}
+        isPovSeatUnavailable={bookedSet.has(povSeat.id) || lockedOthersSet.has(povSeat.id)}
+      />
+
+      {/* === MOVIE & SHOWTIME SELECTOR DRAWER === */}
+      <ShowtimeDrawer
+        open={showtimeDrawerOpen}
+        movies={movies}
+        showtimes={showtimes}
+        activeShowtimeId={activeShowtimeId}
+        onSelectShowtime={(id) => {
+          setActiveShowtimeId(id);
+          setConfirmedBooking(null);
+          setBookingError(null);
+        }}
+        onClose={() => setShowtimeDrawerOpen(false)}
+      />
+
+      {/* === CHECKOUT & DIGITAL TICKET MODAL === */}
+      <CheckoutModal
+        open={checkoutOpen}
+        movie={activeMovie}
+        showtime={activeShowtime}
+        selectedSeats={selectedSeats}
+        holdSecondsLeft={holdSecondsLeft}
+        confirmedBooking={confirmedBooking}
+        submitting={submittingBooking}
+        errorMessage={bookingError}
+        onConfirm={handleConfirmBooking}
+        onPreviewSeat={handlePreviewSeatPov}
+        onClose={() => setCheckoutOpen(false)}
+      />
+    </div>
+  );
+}

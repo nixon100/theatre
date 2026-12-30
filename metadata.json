@@ -1,0 +1,6 @@
+{
+  "name": "Lumière 3D Cinema",
+  "description": "Interactive 3D cinema auditorium and seat booking platform with real-time sightline POV previews, multi-camera navigation, temporary seat locking, and instant ticket checkout.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
