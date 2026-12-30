@@ -4,7 +4,6 @@ import {
   MOVIES,
   SEAT_BY_ID,
   SHOWTIMES,
-  THEATRES,
   THEATRE_SEATS,
   TIER_SPECS,
 } from '../../src/shared/theatreConfig.ts';
@@ -45,16 +44,15 @@ export const cinemaRouter = Router();
 cinemaRouter.get('/theatres', (_req: Request, res: Response) => {
   res.json({
     theatre: {
-      id: THEATRES[0].id,
+      id: 'grand-lumiere-1',
       name: 'Lumière 3D Cinema',
-      hallName: THEATRES[0].hallName,
+      hallName: 'Hall 1 · Grand Lumière IMAX',
       totalSeats: THEATRE_SEATS.length,
       tiers: TIER_SPECS,
       lockDurationSeconds: HALL_CONFIG.lockDurationSeconds,
       taxRate: HALL_CONFIG.taxRate,
       serviceFeePerSeat: HALL_CONFIG.serviceFeePerSeat,
     },
-    theatres: THEATRES,
     seats: THEATRE_SEATS,
   });
 });

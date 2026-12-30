@@ -5,7 +5,6 @@ import {
   MOVIES,
   SEAT_BY_ID,
   SHOWTIMES,
-  THEATRES,
   THEATRE_SEATS,
   TIER_SPECS,
 } from '../../src/shared/theatreConfig.ts';
@@ -74,22 +73,11 @@ const INITIAL_BOOKED_BY_SHOWTIME: Record<string, string[]> = {
     'J5', 'J6', 'J10', 'J11',
     'K6', 'K7', 'L4', 'L5', 'L8', 'L9',
   ],
-  'show-kyoto-2245': [
-    'C8', 'C9', 'E10', 'E11',
-    'G9', 'G10', 'G11',
-    'H8', 'H9', 'J7', 'J8',
-    'L5', 'L6',
-  ],
   'show-archivist-1845': [
     'B10', 'B11', 'E7', 'E8',
     'G8', 'G9', 'G10',
     'H11', 'H12', 'I9', 'I10',
     'K7', 'K8', 'L6', 'L7',
-  ],
-  'show-archivist-2130': [
-    'A7', 'A8', 'D8', 'D9', 'D10',
-    'F9', 'F10', 'G8', 'G9', 'G11', 'G12',
-    'J6', 'J7', 'K8', 'K9', 'L6', 'L7',
   ],
 };
 
@@ -127,21 +115,19 @@ class CinemaStore {
   }
 
   private async seedMongoIfNeeded(): Promise<void> {
-    for (const theatre of THEATRES) {
-      await TheatreModel.updateOne(
-        { theatreId: theatre.id },
-        {
-          $setOnInsert: {
-            theatreId: theatre.id,
-            name: theatre.name,
-            hallName: theatre.hallName,
-            totalSeats: THEATRE_SEATS.length,
-            rows: 12,
-          },
+    await TheatreModel.updateOne(
+      { theatreId: 'grand-lumiere-1' },
+      {
+        $setOnInsert: {
+          theatreId: 'grand-lumiere-1',
+          name: 'Lumière 3D Cinema',
+          hallName: 'Hall 1 · Grand Lumière IMAX',
+          totalSeats: THEATRE_SEATS.length,
+          rows: 12,
         },
-        { upsert: true }
-      );
-    }
+      },
+      { upsert: true }
+    );
 
     for (const show of SHOWTIMES) {
       await ShowtimeModel.updateOne(

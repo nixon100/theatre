@@ -11,7 +11,6 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
-const HMR_DISABLED = process.env.DISABLE_HMR === 'true';
 
 async function startServer() {
   await cinemaStore.init();
@@ -28,47 +27,23 @@ async function startServer() {
 
   app.use('/api', cinemaRouter);
 
-  const distDir = path.resolve(__dirname, 'dist');
-  const distIndex = path.join(distDir, 'index.html');
-  // Serve the freshly compiled single-bundle dist/ when HMR is disabled (AI Studio preview)
-  // or in production — cuts initial page-load requests from ~45 Vite module fetches to ~5,
-  // preventing proxy "Rate exceeded." bursts while still serving the latest build immediately.
-  const useCompiledBundle = (IS_PROD || HMR_DISABLED) && fs.existsSync(distIndex);
-
-  if (!useCompiledBundle) {
+  if (!IS_PROD) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
-        hmr: !HMR_DISABLED,
+        hmr: process.env.DISABLE_HMR !== 'true',
       },
       appType: 'spa',
     });
     app.use(vite.middlewares);
   } else {
-    app.use(
-      '/assets',
-      express.static(path.join(distDir, 'assets'), {
-        maxAge: '1d',
-        immutable: true,
-      })
-    );
-    app.use(
-      '/src/assets',
-      express.static(path.join(distDir, 'src', 'assets'), {
-        maxAge: '1d',
-      })
-    );
-    app.use(
-      express.static(distDir, {
-        index: false,
-        maxAge: '1h',
-      })
-    );
+    const distDir = path.resolve(__dirname, 'dist');
+    app.use(express.static(distDir));
     app.get('*', (_req, res) => {
-      if (fs.existsSync(distIndex)) {
-        res.setHeader('Cache-Control', 'no-cache');
-        res.sendFile(distIndex);
+      const indexPath = path.join(distDir, 'index.html');
+      if (fs.existsSync(indexPath)) {
+        res.sendFile(indexPath);
       } else {
         res.status(404).send('Build output not found.');
       }
@@ -76,9 +51,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(
-      `Lumière 3D Cinema listening on http://0.0.0.0:${PORT} (${useCompiledBundle ? 'bundled' : 'vite-dev'})`
-    );
+    console.log(`Lumière 3D Cinema listening on http://0.0.0.0:${PORT}`);
   });
 }
 
