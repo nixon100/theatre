@@ -38,6 +38,7 @@ export default defineConfig(() => {
         'lucide-react',
         'three',
         'three/addons/utils/BufferGeometryUtils.js',
+        'three/addons/environments/RoomEnvironment.js',
         '@react-three/fiber',
         '@react-three/drei',
       ],

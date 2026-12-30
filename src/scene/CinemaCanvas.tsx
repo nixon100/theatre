@@ -121,7 +121,7 @@ export const CinemaCanvas = memo(function CinemaCanvas({
     <div className="fixed inset-0 w-full h-full bg-[#04060e] touch-none">
       <Canvas
         shadows={false}
-        dpr={isSoftwareGl || isLowPower ? 1 : [1, 1.5]}
+        dpr={isSoftwareGl ? 1 : isLowPower ? [1, 1.25] : [1, 1.75]}
         camera={{
           position: SECTION_CAMERA_PRESETS.overview.position,
           fov: SECTION_CAMERA_PRESETS.overview.fov,
@@ -132,7 +132,7 @@ export const CinemaCanvas = memo(function CinemaCanvas({
           antialias: !isSoftwareGl,
           powerPreference: 'high-performance',
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 1.08,
+          toneMappingExposure: 1.12,
           outputColorSpace: THREE.SRGBColorSpace,
         }}
         onCreated={({ gl }) => {

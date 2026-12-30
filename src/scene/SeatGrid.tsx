@@ -70,59 +70,91 @@ function safeMergeGeometries(geometries: THREE.BufferGeometry[]): THREE.BufferGe
 }
 
 /**
- * Ultra-fast sculpted ergonomic cinema cushion with rolled waterfall front edge
- * (~44 tris instead of ~700 tris — 16x faster GPU rendering across 216 seats!)
+ * Photorealistic sculpted ergonomic cinema seat cushion with rolled waterfall thigh edge
+ * Built via smooth beveled ExtrudeGeometry so light wraps across the cushion realistically
  */
 function createWaterfallCushionGeometry(): THREE.BufferGeometry {
-  const mainSeat = new THREE.BoxGeometry(0.56, 0.16, 0.46);
-  mainSeat.translate(0, 0.37, 0.01);
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.24, 0.28);
+  shape.quadraticCurveTo(-0.28, 0.35, -0.25, 0.43);
+  shape.quadraticCurveTo(-0.18, 0.47, 0.02, 0.46);
+  shape.quadraticCurveTo(0.18, 0.45, 0.24, 0.42);
+  shape.lineTo(0.24, 0.29);
+  shape.lineTo(-0.24, 0.28);
 
-  const waterfallRoll = new THREE.CylinderGeometry(0.08, 0.08, 0.56, 8);
-  waterfallRoll.rotateZ(Math.PI / 2);
-  waterfallRoll.translate(0, 0.365, -0.22);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.52,
+    bevelEnabled: true,
+    bevelThickness: 0.032,
+    bevelSize: 0.024,
+    bevelSegments: 2,
+    curveSegments: 6,
+  });
 
-  return safeMergeGeometries([mainSeat, waterfallRoll]);
+  geo.translate(0, 0, -0.26);
+  geo.rotateY(Math.PI / 2);
+  geo.computeVertexNormals();
+  return geo;
 }
 
 /**
- * Ultra-fast ergonomic cinema backrest with lumbar contour & plush rounded headrest bolster
- * (~76 tris instead of ~1,050 tris!)
+ * Photorealistic S-curved ergonomic cinema backrest with lumbar contour & plush rounded headrest bolster
  */
 function createSculptedBackrestGeometry(): THREE.BufferGeometry {
-  const lowerBack = new THREE.BoxGeometry(0.56, 0.46, 0.14);
-  lowerBack.rotateX(-0.16);
-  lowerBack.translate(0, 0.62, 0.21);
+  const shape = new THREE.Shape();
+  shape.moveTo(0.12, 0.41);
+  shape.quadraticCurveTo(0.08, 0.58, 0.14, 0.78);
+  shape.quadraticCurveTo(0.18, 0.94, 0.21, 1.07);
+  shape.quadraticCurveTo(0.28, 1.11, 0.33, 1.05);
+  shape.quadraticCurveTo(0.32, 0.84, 0.29, 0.62);
+  shape.quadraticCurveTo(0.27, 0.44, 0.22, 0.38);
+  shape.closePath();
 
-  const upperBack = new THREE.BoxGeometry(0.55, 0.32, 0.13);
-  upperBack.rotateX(-0.12);
-  upperBack.translate(0, 0.92, 0.26);
+  const mainBack = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.5,
+    bevelEnabled: true,
+    bevelThickness: 0.036,
+    bevelSize: 0.026,
+    bevelSegments: 2,
+    curveSegments: 6,
+  });
+  mainBack.translate(0, 0, -0.25);
+  mainBack.rotateY(Math.PI / 2);
+  mainBack.computeVertexNormals();
 
-  // Plush rounded top headrest bolster pillow
-  const headrest = new THREE.CylinderGeometry(0.082, 0.082, 0.52, 8);
+  // Plush rounded capsule headrest bolster pillow that catches overhead rim light
+  const headrest = new THREE.CapsuleGeometry(0.082, 0.36, 5, 10);
   headrest.rotateZ(Math.PI / 2);
-  headrest.scale(1, 0.9, 0.86);
-  headrest.translate(0, 1.08, 0.27);
+  headrest.scale(1, 0.88, 0.92);
+  headrest.translate(0, 1.07, 0.25);
 
-  return safeMergeGeometries([lowerBack, upperBack, headrest]);
+  return safeMergeGeometries([mainBack, headrest]);
 }
 
 /**
- * Thick cinema armrests with side cheek panels & recessed circular cupholders (~88 tris)
+ * Contoured cinema armrests with upholstered side cheek panels & recessed circular cupholders
  */
 function createCupholderArmrestsGeometry(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
 
   for (const side of [-1, 1]) {
     const x = side * 0.345;
+
     const cheek = new THREE.BoxGeometry(0.095, 0.54, 0.54);
     cheek.translate(x, 0.31, 0.05);
     parts.push(cheek);
 
-    const pad = new THREE.BoxGeometry(0.125, 0.072, 0.58);
-    pad.translate(x, 0.61, -0.02);
+    // Cushioned rounded armrest top pad
+    const pad = new THREE.BoxGeometry(0.125, 0.068, 0.54);
+    pad.translate(x, 0.61, 0.0);
     parts.push(pad);
 
-    const cupOuter = new THREE.CylinderGeometry(0.068, 0.062, 0.13, 8);
+    const padFront = new THREE.CylinderGeometry(0.062, 0.062, 0.068, 12);
+    padFront.translate(x, 0.61, -0.27);
+    parts.push(padFront);
+
+    // Recessed circular cupholder housing
+    const cupOuter = new THREE.CylinderGeometry(0.068, 0.06, 0.135, 12);
     cupOuter.translate(x, 0.57, -0.32);
     parts.push(cupOuter);
   }
@@ -131,7 +163,7 @@ function createCupholderArmrestsGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * Floor mounting base & metallic cupholder rim collars (~44 tris instead of ~300 tris!)
+ * Floor mounting pedestal & gleaming metallic torus cupholder rim collars
  */
 function createMetalHardwareGeometry(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
@@ -140,9 +172,18 @@ function createMetalHardwareGeometry(): THREE.BufferGeometry {
   basePlate.translate(0, 0.018, 0.06);
   parts.push(basePlate);
 
+  const stanchionL = new THREE.BoxGeometry(0.06, 0.26, 0.18);
+  stanchionL.translate(-0.22, 0.15, 0.08);
+  parts.push(stanchionL);
+
+  const stanchionR = new THREE.BoxGeometry(0.06, 0.26, 0.18);
+  stanchionR.translate(0.22, 0.15, 0.08);
+  parts.push(stanchionR);
+
   for (const side of [-1, 1]) {
-    const rim = new THREE.CylinderGeometry(0.064, 0.064, 0.018, 8);
-    rim.translate(side * 0.345, 0.638, -0.32);
+    const rim = new THREE.TorusGeometry(0.056, 0.011, 8, 16);
+    rim.rotateX(Math.PI / 2);
+    rim.translate(side * 0.345, 0.642, -0.32);
     parts.push(rim);
   }
 
@@ -180,18 +221,19 @@ export const SeatGrid = memo(function SeatGrid({
     [maxAniso]
   );
 
-  // Build ultra-lightweight sculpted multi-part cinema chair geometries once (~250 tris/seat total!)
+  // Build sculpted multi-part ergonomic cinema chair geometries once
   const geometries = useMemo(() => {
     const hardware = createMetalHardwareGeometry();
     const cushion = createWaterfallCushionGeometry();
     const backrest = createSculptedBackrestGeometry();
     const armrests = createCupholderArmrestsGeometry();
 
-    const halo = new THREE.BoxGeometry(0.38, 0.032, 0.042);
-    halo.translate(0, 1.155, 0.28);
+    const halo = new THREE.CapsuleGeometry(0.018, 0.34, 4, 8);
+    halo.rotateZ(Math.PI / 2);
+    halo.translate(0, 1.155, 0.26);
 
-    const hitBox = new THREE.BoxGeometry(0.78, 1.18, 0.78);
-    hitBox.translate(0, 0.59, 0.04);
+    const hitBox = new THREE.BoxGeometry(0.8, 1.2, 0.8);
+    hitBox.translate(0, 0.6, 0.04);
 
     return { hardware, cushion, backrest, armrests, halo, hitBox };
   }, []);
@@ -200,6 +242,7 @@ export const SeatGrid = memo(function SeatGrid({
     return () => {
       Object.values(geometries).forEach((g) => g?.dispose());
       upholsteryMaps.stitchMap.dispose();
+      upholsteryMaps.bumpMap.dispose();
     };
   }, [geometries, upholsteryMaps]);
 
@@ -253,14 +296,14 @@ export const SeatGrid = memo(function SeatGrid({
     if (!cushionRef.current || !backrestRef.current || !haloRef.current) return;
 
     const bookedTone = new THREE.Color(
-      hallTheme === 'velvet' ? '#361a1d' : '#111218'
+      hallTheme === 'velvet' ? '#361a1d' : '#12141c'
     );
     const defaultHalo = new THREE.Color(
       hallTheme === 'imax'
-        ? '#1d3263'
+        ? '#264385'
         : hallTheme === 'atmos'
-          ? '#2a2220'
-          : '#7d1518'
+          ? '#3b2e2a'
+          : '#8f191d'
     );
     const bookedHalo = new THREE.Color('#0a0a0e');
 
@@ -273,7 +316,7 @@ export const SeatGrid = memo(function SeatGrid({
 
       if (isBooked) {
         _color.copy(bookedTone);
-        _haloColor.copy(bookedHalo);
+        _haloColor.copy(isHovered ? HALO_HOVER : bookedHalo);
       } else if (isLockedOther) {
         _color.copy(COLOR_LOCKED_OTHER);
         _haloColor.copy(HALO_LOCKED);
@@ -290,12 +333,12 @@ export const SeatGrid = memo(function SeatGrid({
               : theme.seatBaseHex
           );
           if (seat.tier === 'premium') {
-            _color.offsetHSL(0, 0.03, 0.025);
+            _color.offsetHSL(0, 0.03, 0.03);
           }
         }
 
         if (isHovered) {
-          _color.lerp(COLOR_HOVER_TINT, 0.45);
+          _color.lerp(COLOR_HOVER_TINT, 0.48);
           _haloColor.copy(HALO_HOVER);
         } else if (seat.tier === 'vip') {
           _haloColor.copy(HALO_VIP);
@@ -350,7 +393,7 @@ export const SeatGrid = memo(function SeatGrid({
     return { x, y };
   };
 
-  const handlePointerMove = (e: ThreeEvent<PointerEvent>) => {
+  const emitHover = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation();
     const id = e.instanceId;
     if (id === undefined || id < 0 || id >= count) return;
@@ -383,22 +426,25 @@ export const SeatGrid = memo(function SeatGrid({
     onSelectSeat(seat);
   };
 
+  const upholsteryEnvIntensity = hallTheme === 'velvet' ? 0.55 : 0.92;
+
   return (
     <group name="PhotorealisticSeatGrid">
-      {/* 1. Metallic Cupholder Rim Rings & Pedestal Base */}
+      {/* 1. Brushed Metallic Cupholder Rim Rings & Pedestal Hardware */}
       <instancedMesh
         ref={hardwareRef}
         args={[geometries.hardware, undefined, count]}
         frustumCulled={false}
       >
         <meshStandardMaterial
-          color={hallTheme === 'velvet' ? '#8c7d6b' : '#3a4052'}
-          roughness={0.32}
-          metalness={0.65}
+          color={hallTheme === 'velvet' ? '#b0997a' : '#58627a'}
+          roughness={0.24}
+          metalness={0.82}
+          envMapIntensity={1.25}
         />
       </instancedMesh>
 
-      {/* 2. Waterfall Rolled Seat Cushion (Fast MeshLambert/Standard without bumpMap derivatives) */}
+      {/* 2. Sculpted Curved Waterfall Seat Cushion with Leather/Velvet Micro-Grain */}
       <instancedMesh
         ref={cushionRef}
         args={[geometries.cushion, undefined, count]}
@@ -407,12 +453,15 @@ export const SeatGrid = memo(function SeatGrid({
         <meshStandardMaterial
           color="#ffffff"
           map={upholsteryMaps.stitchMap}
+          bumpMap={upholsteryMaps.bumpMap}
+          bumpScale={hallTheme === 'velvet' ? 0.012 : 0.018}
           roughness={theme.seatRoughness}
-          metalness={hallTheme === 'velvet' ? 0.02 : 0.1}
+          metalness={hallTheme === 'velvet' ? 0.04 : 0.14}
+          envMapIntensity={upholsteryEnvIntensity}
         />
       </instancedMesh>
 
-      {/* 3. Sculpted Backrest & Rounded Headrest Pillow */}
+      {/* 3. Sculpted Ergonomic S-Curved Backrest & Plush Headrest Bolster */}
       <instancedMesh
         ref={backrestRef}
         args={[geometries.backrest, undefined, count]}
@@ -421,25 +470,29 @@ export const SeatGrid = memo(function SeatGrid({
         <meshStandardMaterial
           color="#ffffff"
           map={upholsteryMaps.stitchMap}
+          bumpMap={upholsteryMaps.bumpMap}
+          bumpScale={hallTheme === 'velvet' ? 0.012 : 0.018}
           roughness={theme.seatRoughness}
-          metalness={hallTheme === 'velvet' ? 0.02 : 0.1}
+          metalness={hallTheme === 'velvet' ? 0.04 : 0.14}
+          envMapIntensity={upholsteryEnvIntensity}
         />
       </instancedMesh>
 
-      {/* 4. Sculpted Side Cheek Panels & Cupholder Armrests */}
+      {/* 4. Contoured Side Cheek Panels & Cushioned Cupholder Armrests */}
       <instancedMesh
         ref={armrestsRef}
         args={[geometries.armrests, undefined, count]}
         frustumCulled={false}
       >
         <meshStandardMaterial
-          color={hallTheme === 'velvet' ? '#241416' : '#181a24'}
-          roughness={0.48}
-          metalness={0.14}
+          color={hallTheme === 'velvet' ? '#261417' : '#1b1f2c'}
+          roughness={0.38}
+          metalness={0.2}
+          envMapIntensity={0.85}
         />
       </instancedMesh>
 
-      {/* 5. Headrest Accent Bolster / Selection Halo */}
+      {/* 5. Headrest Accent Bolster / Selection & Hover Halo */}
       <instancedMesh
         ref={haloRef}
         args={[geometries.halo, undefined, count]}
@@ -447,18 +500,20 @@ export const SeatGrid = memo(function SeatGrid({
       >
         <meshStandardMaterial
           color="#ffffff"
-          roughness={0.35}
-          metalness={0.25}
-          emissive="#0f0f12"
+          roughness={0.28}
+          metalness={0.35}
+          emissive="#1a1815"
+          envMapIntensity={1.1}
         />
       </instancedMesh>
 
-      {/* 6. Simplified Invisible Raycasting Volume */}
+      {/* 6. Crisp Invisible Raycasting Volume */}
       <instancedMesh
         ref={hitMeshRef}
         args={[geometries.hitBox, undefined, count]}
         frustumCulled={false}
-        onPointerMove={handlePointerMove}
+        onPointerOver={emitHover}
+        onPointerMove={emitHover}
         onPointerOut={handlePointerOut}
         onPointerDown={handlePointerDown}
         onClick={handleClick}
@@ -473,11 +528,11 @@ export const SeatGrid = memo(function SeatGrid({
           position={[povSeat.x, povSeat.y + 0.032, povSeat.z]}
           rotation={[-Math.PI / 2, 0, 0]}
         >
-          <ringGeometry args={[0.42, 0.5, 20]} />
+          <ringGeometry args={[0.42, 0.5, 24]} />
           <meshBasicMaterial
             color={theme.aisleLightHex}
             transparent
-            opacity={0.9}
+            opacity={0.92}
             side={THREE.DoubleSide}
             toneMapped={false}
           />
