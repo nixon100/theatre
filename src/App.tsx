@@ -166,8 +166,11 @@ export default function App() {
     }, 3400);
   }, []);
 
-  // Load catalog on mount
+  // Sync catalog from server lazily when opening Showtimes drawer (bundled catalog renders immediately)
+  const catalogSyncedRef = useRef(false);
   useEffect(() => {
+    if (!showtimeDrawerOpen || catalogSyncedRef.current) return;
+    catalogSyncedRef.current = true;
     let active = true;
     fetchShowtimesCatalog().then((data) => {
       if (!active) return;
@@ -177,7 +180,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [showtimeDrawerOpen]);
 
   const applySnapshot = useCallback((snap: SeatMapSnapshot) => {
     setBookedSeats(snap.bookedSeats);
@@ -203,7 +206,7 @@ export default function App() {
     void load(true);
     const interval = window.setInterval(() => {
       void load(false);
-    }, 45000);
+    }, 60000);
     return () => {
       cancelled = true;
       window.clearInterval(interval);

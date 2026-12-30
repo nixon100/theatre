@@ -339,10 +339,10 @@ export const TheatreHall = memo(function TheatreHall({
     []
   );
 
-  // Volumetric projector beam geometry aimed from rear booth window to screen center
+  // Volumetric projector beam geometry aimed from rear booth window down to curved screen center
   const projectorBeamGeo = useMemo(() => {
-    const g = new THREE.CylinderGeometry(0.18, 5.2, 26.5, 24, 1, true);
-    g.translate(0, -13.25, 0);
+    const g = new THREE.CylinderGeometry(0.22, 4.8, 27.8, 24, 1, true);
+    g.translate(0, -13.9, 0);
     g.rotateX(Math.PI / 2);
     return g;
   }, []);
@@ -526,12 +526,12 @@ export const TheatreHall = memo(function TheatreHall({
         </mesh>
       </group>
 
-      {/* Subtle Volumetric Projector Beam from Rear Booth to Curved Screen */}
+      {/* Subtle Volumetric Projector Beam aimed downward from Rear Booth onto Curved Screen */}
       {!hideCeiling && !isBright && (
         <mesh
           geometry={projectorBeamGeo}
           position={[0, 8.32, HALL_CONFIG.backZ - 0.25]}
-          rotation={[0.145, 0, 0]}
+          rotation={[-0.112, 0, 0]}
           renderOrder={2}
         >
           <meshBasicMaterial
@@ -582,11 +582,21 @@ export const TheatreHall = memo(function TheatreHall({
             </mesh>
             <mesh position={[leftAisleX, row.y + 0.022, row.z]} rotation={[-Math.PI / 2, 0, 0]}>
               <planeGeometry args={[0.34, 0.34]} />
-              <meshBasicMaterial map={textures.rowBadges[idx]} />
+              <meshBasicMaterial
+                map={textures.rowBadges[idx]}
+                polygonOffset
+                polygonOffsetFactor={-1}
+                polygonOffsetUnits={-1}
+              />
             </mesh>
             <mesh position={[rightAisleX, row.y + 0.022, row.z]} rotation={[-Math.PI / 2, 0, 0]}>
               <planeGeometry args={[0.34, 0.34]} />
-              <meshBasicMaterial map={textures.rowBadges[idx]} />
+              <meshBasicMaterial
+                map={textures.rowBadges[idx]}
+                polygonOffset
+                polygonOffsetFactor={-1}
+                polygonOffsetUnits={-1}
+              />
             </mesh>
           </group>
         );
