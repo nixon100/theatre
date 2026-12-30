@@ -22,6 +22,7 @@ import {
   createRowBadgeTexture,
   createSpeckledCarpetTexture,
   createSwirlVelvetCarpetTexture,
+  detectLowPowerDevice,
   detectSoftwareGl,
 } from './proceduralTextures';
 
@@ -191,6 +192,7 @@ export function TheatreHall({
 }: TheatreHallProps) {
   const { gl, scene } = useThree();
   const isSoftwareGl = useMemo(() => detectSoftwareGl(), []);
+  const isLowPower = useMemo(() => detectLowPowerDevice(), []);
   const screenBounceRef = useRef<THREE.PointLight>(null);
   const screenRectLightRef = useRef<THREE.RectAreaLight>(null);
   const lastScreenDrawRef = useRef(0);
@@ -295,7 +297,7 @@ export function TheatreHall({
   // Animate dynamic cinema screen & realistic screen bounce flicker
   useFrame((state) => {
     const t = state.clock.elapsedTime;
-    const minInterval = isSoftwareGl ? 0.35 : 0.05;
+    const minInterval = isSoftwareGl ? 0.35 : isLowPower ? 0.1 : 0.05;
     if (t - lastScreenDrawRef.current >= minInterval) {
       lastScreenDrawRef.current = t;
       screenRenderer.updateFrame(t, trailerPlaying);
@@ -346,12 +348,12 @@ export function TheatreHall({
         ]}
       />
 
-      {/* Overhead Soft Key Light (tight shadow bounds on GPU) */}
+      {/* Overhead Soft Key Light (tight shadow bounds on desktop GPU) */}
       <directionalLight
         position={[2.5, 10.6, 2.2]}
         intensity={isBright ? 1.55 : hallTheme === 'imax' ? 0.48 : 0.62}
         color={hallTheme === 'imax' ? '#bcd6ff' : '#ffebd2'}
-        castShadow={!isSoftwareGl}
+        castShadow={!isLowPower}
         shadow-mapSize-width={1024}
         shadow-mapSize-height={1024}
         shadow-camera-left={-13}
@@ -364,8 +366,8 @@ export function TheatreHall({
         shadow-normalBias={0.025}
       />
 
-      {/* Real Area Light on Cinema Screen (GPU only — creates true leather/velvet rim sheen!) */}
-      {!isSoftwareGl && (
+      {/* Real Area Light on Cinema Screen (desktop GPU — creates true leather/velvet rim sheen) */}
+      {!isLowPower && (
         <rectAreaLight
           ref={screenRectLightRef}
           position={[0, SCREEN_CONFIG.centerY, SCREEN_CONFIG.z + 0.65]}

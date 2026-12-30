@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 let cachedSoftwareGl: boolean | null = null;
+let cachedLowPower: boolean | null = null;
 
 export function detectSoftwareGl(): boolean {
   if (cachedSoftwareGl !== null) return cachedSoftwareGl;
@@ -22,6 +23,19 @@ export function detectSoftwareGl(): boolean {
     cachedSoftwareGl = false;
     return false;
   }
+}
+
+export function detectLowPowerDevice(): boolean {
+  if (cachedLowPower !== null) return cachedLowPower;
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  const isTouchSmall =
+    window.matchMedia?.('(pointer: coarse)').matches ||
+    window.innerWidth < 820;
+  const lowCores =
+    typeof navigator.hardwareConcurrency === 'number' &&
+    navigator.hardwareConcurrency <= 4;
+  cachedLowPower = detectSoftwareGl() || isTouchSmall || lowCores;
+  return cachedLowPower;
 }
 
 /**

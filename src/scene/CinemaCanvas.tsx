@@ -9,7 +9,7 @@ import {
 } from '../shared/theatreConfig';
 import { CameraRig, type CameraMode, type SectionFocus } from './CameraRig';
 import { CinemaPostProcessing } from './CinemaPostProcessing';
-import { detectSoftwareGl } from './proceduralTextures';
+import { detectLowPowerDevice, detectSoftwareGl } from './proceduralTextures';
 import { SeatGrid } from './SeatGrid';
 import { TheatreHall } from './TheatreHall';
 
@@ -27,6 +27,8 @@ interface CinemaCanvasProps {
   selectedSet: Set<string>;
   hoveredSeatId: string | null;
   povSeat: SeatDefinition | null;
+  povYawDeg: number;
+  onPovYawChange: (deg: number) => void;
   onHoverSeat: (
     seat: SeatDefinition | null,
     screenPos: { x: number; y: number } | null
@@ -48,10 +50,13 @@ export function CinemaCanvas({
   selectedSet,
   hoveredSeatId,
   povSeat,
+  povYawDeg,
+  onPovYawChange,
   onHoverSeat,
   onSelectSeat,
 }: CinemaCanvasProps) {
   const isSoftwareGl = useMemo(() => detectSoftwareGl(), []);
+  const isLowPower = useMemo(() => detectLowPowerDevice(), []);
   const [contextLost, setContextLost] = useState(false);
 
   if (contextLost) {
@@ -75,10 +80,10 @@ export function CinemaCanvas({
   }
 
   return (
-    <div className="fixed inset-0 w-full h-full bg-[#04060e]">
+    <div className="fixed inset-0 w-full h-full bg-[#04060e] touch-none">
       <Canvas
-        shadows={!isSoftwareGl}
-        dpr={isSoftwareGl ? 1 : [1, 2]}
+        shadows={!isLowPower}
+        dpr={isSoftwareGl ? 1 : isLowPower ? [1, 1.35] : [1, 2]}
         camera={{
           position: SECTION_CAMERA_PRESETS.overview.position,
           fov: SECTION_CAMERA_PRESETS.overview.fov,
@@ -94,6 +99,7 @@ export function CinemaCanvas({
         }}
         onCreated={({ gl }) => {
           const dom = gl.domElement;
+          dom.style.touchAction = 'none';
           dom.addEventListener(
             'webglcontextlost',
             (e) => {
@@ -136,6 +142,8 @@ export function CinemaCanvas({
           sectionFocus={sectionFocus}
           transitionNonce={transitionNonce}
           povSeat={povSeat}
+          povYawDeg={povYawDeg}
+          onPovYawChange={onPovYawChange}
         />
 
         <CinemaPostProcessing hallTheme={hallTheme} houseLights={houseLights} />

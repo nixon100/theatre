@@ -10,6 +10,7 @@ import {
 } from './api/cinemaApi';
 import { BookingHUD } from './components/BookingHUD';
 import { CheckoutModal } from './components/CheckoutModal';
+import { SeatMap2D } from './components/SeatMap2D';
 import { ShowtimeDrawer } from './components/ShowtimeDrawer';
 import type { CameraMode, SectionFocus } from './scene/CameraRig';
 import { CinemaCanvas } from './scene/CinemaCanvas';
@@ -44,13 +45,15 @@ export default function App() {
   const [lockExpiresAt, setLockExpiresAt] = useState<string | null>(null);
   const [holdSecondsLeft, setHoldSecondsLeft] = useState<number | null>(null);
 
-  // 3D viewport & camera state
+  // 3D vs 2D booking view & camera state
+  const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d');
   const [hallTheme, setHallTheme] = useState<HallThemeId>('imax');
   const [colorMode, setColorMode] = useState<'realistic' | 'tiers'>('realistic');
   const [cameraMode, setCameraMode] = useState<CameraMode>('orbit');
   const [sectionFocus, setSectionFocus] = useState<SectionFocus>('overview');
   const [transitionNonce, setTransitionNonce] = useState(0);
   const [povSeatId, setPovSeatId] = useState<string>('G10');
+  const [povYawDeg, setPovYawDeg] = useState<number>(0);
   const [houseLights, setHouseLights] = useState<'dim' | 'bright'>('dim');
   const [trailerPlaying, setTrailerPlaying] = useState(true);
   const [hudCollapsed, setHudCollapsed] = useState(false);
@@ -103,7 +106,7 @@ export default function App() {
         const snap = await fetchSeatSnapshot(activeShowtimeId, sessionId);
         if (!cancelled) applySnapshot(snap);
       } catch {
-        // Keep current view state on transient failure
+        // Retain current state on transient failure
       }
     };
     load();
@@ -157,15 +160,17 @@ export default function App() {
           setCheckoutOpen(false);
         } else if (showtimeDrawerOpen) {
           setShowtimeDrawerOpen(false);
-        } else if (cameraMode === 'pov') {
+        } else if (viewMode === '3d' && cameraMode === 'pov') {
           setCameraMode('orbit');
           setTransitionNonce((n) => n + 1);
         }
       } else if (e.key === 'r' || e.key === 'R') {
+        setViewMode('3d');
         setCameraMode('orbit');
         setSectionFocus('overview');
         setTransitionNonce((n) => n + 1);
       } else if (e.key === 't' || e.key === 'T') {
+        setViewMode('3d');
         setCameraMode((prev) => (prev === 'top' ? 'orbit' : 'top'));
         setTransitionNonce((n) => n + 1);
       } else if (e.key === 'h' || e.key === 'H') {
@@ -175,7 +180,7 @@ export default function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [cameraMode, checkoutOpen, showtimeDrawerOpen]);
+  }, [viewMode, cameraMode, checkoutOpen, showtimeDrawerOpen]);
 
   const activeShowtime = useMemo(
     () => showtimes.find((s) => s.id === activeShowtimeId) ?? showtimes[0],
@@ -209,7 +214,6 @@ export default function App() {
 
   const persistSelection = useCallback(
     async (nextIds: string[]) => {
-      // Optimistic local update for zero-latency 3D color feedback
       setSelectedSeatIds(nextIds);
       try {
         const snap =
@@ -230,12 +234,20 @@ export default function App() {
     [activeShowtimeId, sessionId, applySnapshot, showToast]
   );
 
+  // Selecting a seat in 3D automatically glides the camera right into that seat's 180° POV!
   const handleSelectSeat = useCallback(
-    (seat: SeatDefinition) => {
+    (seat: SeatDefinition, autoFlyToPov = false) => {
       if (bookedSet.has(seat.id) || lockedOthersSet.has(seat.id)) {
-        // Still allow inspecting sightline from a booked seat if in POV mode, otherwise inform user
         setPovSeatId(seat.id);
-        showToast(`Seat ${seat.id} is already reserved. Click Seat POV to inspect its sightline.`);
+        if (autoFlyToPov) {
+          setViewMode('3d');
+          setCameraMode('pov');
+          setPovYawDeg(0);
+          setTransitionNonce((n) => n + 1);
+          showToast(`Seat ${seat.id} is booked — inspecting its 180° sightline.`);
+        } else {
+          showToast(`Seat ${seat.id} is already reserved.`);
+        }
         return;
       }
 
@@ -250,6 +262,12 @@ export default function App() {
         }
         const nextIds = [...selectedSeatIds, seat.id];
         void persistSelection(nextIds);
+        if (autoFlyToPov) {
+          setViewMode('3d');
+          setCameraMode('pov');
+          setPovYawDeg(0);
+          setTransitionNonce((n) => n + 1);
+        }
       }
     },
     [bookedSet, lockedOthersSet, selectedSet, selectedSeatIds, persistSelection, showToast]
@@ -269,7 +287,9 @@ export default function App() {
         const preferred =
           selectedSeats[selectedSeats.length - 1]?.id ?? povSeatId ?? 'G10';
         setPovSeatId(preferred);
+        setPovYawDeg(0);
       }
+      setViewMode('3d');
       setCameraMode(mode);
       setTransitionNonce((n) => n + 1);
     },
@@ -277,12 +297,14 @@ export default function App() {
   );
 
   const handleJumpSection = useCallback((section: SectionFocus) => {
+    setViewMode('3d');
     setCameraMode('orbit');
     setSectionFocus(section);
     setTransitionNonce((n) => n + 1);
   }, []);
 
   const handleResetCamera = useCallback(() => {
+    setViewMode('3d');
     setCameraMode('orbit');
     setSectionFocus('overview');
     setTransitionNonce((n) => n + 1);
@@ -290,6 +312,8 @@ export default function App() {
 
   const handlePreviewSeatPov = useCallback((seat: SeatDefinition) => {
     setPovSeatId(seat.id);
+    setPovYawDeg(0);
+    setViewMode('3d');
     setCameraMode('pov');
     setTransitionNonce((n) => n + 1);
   }, []);
@@ -300,6 +324,7 @@ export default function App() {
       if (idx === -1) return;
       const nextIdx = (idx + delta + THEATRE_SEATS.length) % THEATRE_SEATS.length;
       setPovSeatId(THEATRE_SEATS[nextIdx].id);
+      setPovYawDeg(0);
       setTransitionNonce((n) => n + 1);
     },
     [povSeat.id]
@@ -341,47 +366,61 @@ export default function App() {
     [activeShowtimeId, selectedSeatIds, sessionId, applySnapshot]
   );
 
-  // Compute safe hovered tooltip coordinates so it never clips off-screen
   const clampedTooltip = useMemo(() => {
-    if (!hoveredSeat || !tooltipPos || cameraMode === 'pov') return null;
+    if (viewMode !== '3d' || !hoveredSeat || !tooltipPos || cameraMode === 'pov') return null;
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1440;
     const x = Math.max(120, Math.min(vw - 120, tooltipPos.x));
     const y = Math.max(84, tooltipPos.y - 18);
     return { x, y };
-  }, [hoveredSeat, tooltipPos, cameraMode]);
+  }, [viewMode, hoveredSeat, tooltipPos, cameraMode]);
 
   const hoveredStatusText = useMemo(() => {
     if (!hoveredSeat) return '';
-    if (bookedSet.has(hoveredSeat.id)) return 'Booked';
+    if (bookedSet.has(hoveredSeat.id)) return 'Booked · Click to inspect 180° POV';
     if (lockedOthersSet.has(hoveredSeat.id)) return 'Held by another guest';
     if (selectedSet.has(hoveredSeat.id)) return 'Selected · Click to remove';
-    return 'Available · Click to select';
+    return 'Available · Click to select & sit in POV';
   }, [hoveredSeat, bookedSet, lockedOthersSet, selectedSet]);
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#07070b] select-none">
-      {/* === FULL-VIEWPORT 3D CINEMA CANVAS === */}
-      <CinemaCanvas
-        hallTheme={hallTheme}
-        colorMode={colorMode}
-        movie={activeMovie}
-        houseLights={houseLights}
-        trailerPlaying={trailerPlaying}
-        cameraMode={cameraMode}
-        sectionFocus={sectionFocus}
-        transitionNonce={transitionNonce}
-        bookedSet={bookedSet}
-        lockedOthersSet={lockedOthersSet}
-        selectedSet={selectedSet}
-        hoveredSeatId={hoveredSeat?.id ?? null}
-        povSeat={cameraMode === 'pov' ? povSeat : null}
-        onHoverSeat={handleHoverSeat}
-        onSelectSeat={handleSelectSeat}
-      />
+      {/* === 3D CINEMA VIEWPORT OR 2D SEAT MAP === */}
+      {viewMode === '3d' ? (
+        <CinemaCanvas
+          hallTheme={hallTheme}
+          colorMode={colorMode}
+          movie={activeMovie}
+          houseLights={houseLights}
+          trailerPlaying={trailerPlaying}
+          cameraMode={cameraMode}
+          sectionFocus={sectionFocus}
+          transitionNonce={transitionNonce}
+          bookedSet={bookedSet}
+          lockedOthersSet={lockedOthersSet}
+          selectedSet={selectedSet}
+          hoveredSeatId={hoveredSeat?.id ?? null}
+          povSeat={cameraMode === 'pov' ? povSeat : null}
+          povYawDeg={povYawDeg}
+          onPovYawChange={setPovYawDeg}
+          onHoverSeat={handleHoverSeat}
+          onSelectSeat={(seat) => handleSelectSeat(seat, true)}
+        />
+      ) : (
+        <SeatMap2D
+          hallTheme={hallTheme}
+          movie={activeMovie}
+          showtime={activeShowtime}
+          bookedSet={bookedSet}
+          lockedOthersSet={lockedOthersSet}
+          selectedSet={selectedSet}
+          onSelectSeat={(seat) => handleSelectSeat(seat, false)}
+          onPreviewSeatIn3D={handlePreviewSeatPov}
+        />
+      )}
 
       {/* === TOP BAR (3-ZONE CONTRACT) === */}
-      <header className="fixed top-0 inset-x-0 z-20 h-14 px-5 md:px-7 bg-[#09090d]/92 border-b border-white/10 flex items-center justify-between gap-8">
-        {/* Zone 1: Single-line Brand Wordmark */}
+      <header className="fixed top-0 inset-x-0 z-20 h-14 px-4 md:px-7 bg-[#09090d]/94 border-b border-white/10 flex items-center justify-between gap-6">
+        {/* Zone 1: Brand Wordmark */}
         <a
           href="#top"
           onClick={(e) => {
@@ -393,7 +432,7 @@ export default function App() {
           Lumière
         </a>
 
-        {/* Zone 2: Clean Single-Line Film & Showtime Navigation */}
+        {/* Zone 2: Clean Single-Line Film & Showtime Links */}
         <nav
           aria-label="Now Showing"
           className="hidden md:flex items-center gap-6 text-xs font-medium"
@@ -446,10 +485,10 @@ export default function App() {
         </div>
       </header>
 
-      {/* Subtle Unboxed Screening Context Line (Top-Left below header, zero occlusion) */}
-      {cameraMode !== 'pov' && (
-        <div className="fixed top-[66px] left-5 md:left-7 z-10 pointer-events-none">
-          <div className="flex items-center gap-2 text-xs text-[#c5c0b5]">
+      {/* Screening Context Line (Top-Left in 3D Orbit/Top modes) */}
+      {viewMode === '3d' && cameraMode !== 'pov' && (
+        <div className="fixed top-[64px] left-4 md:left-7 z-10 pointer-events-none">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#c5c0b5]">
             <span className="font-semibold text-[#f6f3ec]">{activeMovie.title}</span>
             <span className="text-white/30" aria-hidden="true">·</span>
             <span>{HALL_THEMES[hallTheme].name}</span>
@@ -457,7 +496,7 @@ export default function App() {
             <span className="font-mono-tabular">{activeShowtime.startTime}</span>
             <span className="text-white/30" aria-hidden="true">·</span>
             <span className="font-mono-tabular text-[#9e998f]">
-              {availableCount} seats open
+              {availableCount} open
             </span>
           </div>
         </div>
@@ -466,10 +505,10 @@ export default function App() {
       {/* === 3D HOVERED SEAT TOOLTIP === */}
       {hoveredSeat && clampedTooltip && (
         <div
-          className="fixed z-30 pointer-events-none -translate-x-1/2 -translate-y-full"
+          className="fixed z-30 pointer-events-none -translate-x-1/2 -translate-y-full hidden sm:block"
           style={{ left: clampedTooltip.x, top: clampedTooltip.y }}
         >
-          <div className="bg-[#0e0e15]/96 border border-white/16 rounded-lg px-3.5 py-2.5 shadow-2xl min-w-[196px]">
+          <div className="bg-[#0e0e15]/96 border border-white/16 rounded-lg px-3.5 py-2.5 shadow-2xl min-w-[206px]">
             <div className="flex items-baseline justify-between gap-3">
               <span className="font-mono-tabular text-sm font-semibold text-[#f8f5ef]">
                 Seat {hoveredSeat.id}
@@ -487,7 +526,7 @@ export default function App() {
             <div
               className={`text-[11px] font-medium mt-1.5 pt-1.5 border-t border-white/10 ${
                 bookedSet.has(hoveredSeat.id)
-                  ? 'text-[#8e8980]'
+                  ? 'text-[#9e998f]'
                   : lockedOthersSet.has(hoveredSeat.id)
                     ? 'text-amber-300'
                     : selectedSet.has(hoveredSeat.id)
@@ -503,18 +542,24 @@ export default function App() {
 
       {/* Transient Feedback Toast */}
       {toastMessage && (
-        <div className="fixed top-[68px] right-6 z-30 bg-[#14141d]/96 border border-white/15 rounded-lg px-4 py-2.5 text-xs text-[#f4f1ea] shadow-xl max-w-xs">
+        <div className="fixed top-[66px] right-4 md:right-6 z-30 bg-[#14141d]/96 border border-white/15 rounded-lg px-4 py-2.5 text-xs text-[#f4f1ea] shadow-xl max-w-xs">
           {toastMessage}
         </div>
       )}
 
-      {/* === UNIFIED COLLAPSIBLE BOTTOM HUD & POV OVERLAY === */}
+      {/* === UNIFIED COLLAPSIBLE BOTTOM HUD & 180° POV OVERLAY === */}
       <BookingHUD
+        viewMode={viewMode}
+        onChangeViewMode={(next) => {
+          setViewMode(next);
+          setHoveredSeat(null);
+        }}
         collapsed={hudCollapsed}
         onToggleCollapse={() => setHudCollapsed((c) => !c)}
         hallTheme={hallTheme}
         onChangeHallTheme={(next) => {
           setHallTheme(next);
+          setViewMode('3d');
           if (next === 'atmos') {
             setCameraMode('orbit');
             setSectionFocus('stage');
@@ -546,6 +591,8 @@ export default function App() {
         onToggleTrailer={() => setTrailerPlaying((p) => !p)}
         selectedSeats={selectedSeats}
         povSeat={povSeat}
+        povYawDeg={povYawDeg}
+        onPovYawChange={setPovYawDeg}
         onPreviewSeatPov={handlePreviewSeatPov}
         onRemoveSeat={(seatId) => {
           const next = selectedSeatIds.filter((id) => id !== seatId);
@@ -559,7 +606,7 @@ export default function App() {
         }}
         holdSecondsLeft={holdSecondsLeft}
         onStepPovSeat={handleStepPovSeat}
-        onTogglePovSeatSelection={() => handleSelectSeat(povSeat)}
+        onTogglePovSeatSelection={() => handleSelectSeat(povSeat, false)}
         isPovSeatSelected={selectedSet.has(povSeat.id)}
         isPovSeatUnavailable={bookedSet.has(povSeat.id) || lockedOthersSet.has(povSeat.id)}
       />

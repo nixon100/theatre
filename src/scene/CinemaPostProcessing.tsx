@@ -6,7 +6,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import type { HallThemeId } from '../shared/theatreConfig';
-import { detectSoftwareGl } from './proceduralTextures';
+import { detectLowPowerDevice, detectSoftwareGl } from './proceduralTextures';
 
 interface CinemaPostProcessingProps {
   hallTheme: HallThemeId;
@@ -18,10 +18,10 @@ export function CinemaPostProcessing({
   houseLights,
 }: CinemaPostProcessingProps) {
   const { gl, scene, camera, size } = useThree();
-  const isSoftwareGl = useMemo(() => detectSoftwareGl(), []);
+  const skipPost = useMemo(() => detectSoftwareGl() || detectLowPowerDevice(), []);
 
   const pipeline = useMemo(() => {
-    if (isSoftwareGl) return null;
+    if (skipPost) return null;
     const composer = new EffectComposer(gl);
     const renderPass = new RenderPass(scene, camera);
     const bloomPass = new UnrealBloomPass(
@@ -37,7 +37,7 @@ export function CinemaPostProcessing({
     composer.addPass(outputPass);
 
     return { composer, bloomPass };
-  }, [gl, scene, camera, isSoftwareGl]);
+  }, [gl, scene, camera, skipPost]);
 
   // Keep composer resolution synced with viewport resize
   useEffect(() => {
@@ -72,12 +72,12 @@ export function CinemaPostProcessing({
     };
   }, [pipeline]);
 
-  // Priority 1 replaces R3F default render pass with our Bloom EffectComposer on GPU devices
+  // Priority 1 replaces R3F default render pass with our Bloom EffectComposer on desktop GPU devices
   useFrame(() => {
     if (pipeline) {
       pipeline.composer.render();
     }
-  }, isSoftwareGl ? 0 : 1);
+  }, skipPost ? 0 : 1);
 
   return null;
 }

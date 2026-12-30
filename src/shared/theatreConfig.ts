@@ -286,13 +286,10 @@ export function generateTheatreLayout(): SeatDefinition[] {
     let seatNum = 1;
 
     const addSeat = (x: number, section: 'left' | 'center' | 'right') => {
-      const curvePull = Math.pow(x / 10.5, 2) * (row.isBalcony ? 0.55 : 0.42);
-      const z = Number((row.z - curvePull).toFixed(3));
+      // Keep every row straight, parallel, and flush on its rectangular stadium riser
+      const z = Number(row.z.toFixed(3));
       const y = row.y;
-      const dxToScreen = -x;
-      const dzToScreen = SCREEN_CONFIG.z - z;
-      const rawYaw = Math.atan2(dxToScreen, -dzToScreen);
-      const rotationY = Number((rawYaw * 0.52).toFixed(4));
+      const rotationY = 0;
       const eyeY = Number((y + 1.18).toFixed(3));
       const eyeZ = Number((z - 0.06).toFixed(3));
 
