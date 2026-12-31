@@ -24,17 +24,40 @@ export function CinemaPostProcessing({
   const pipeline = useMemo(() => {
     if (isSoftwareGl) return null;
 
-    const composer = new EffectComposer(gl);
+    // Hardware WebGL2 MSAA inside EffectComposer eliminates jagged edges & pixel breakup on every device
+    const maxSamples = gl.capabilities.isWebGL2 ? gl.capabilities.maxSamples || 4 : 0;
+    const msaaSamples = gl.capabilities.isWebGL2
+      ? Math.min(isLowPower ? 2 : 4, maxSamples)
+      : 0;
+
+    const maxDpr = isLowPower ? 1.5 : 2;
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, maxDpr);
+    const rtWidth = Math.max(1, Math.floor(size.width * pixelRatio));
+    const rtHeight = Math.max(1, Math.floor(size.height * pixelRatio));
+
+    const renderTarget = new THREE.WebGLRenderTarget(rtWidth, rtHeight, {
+      type: THREE.HalfFloatType,
+      samples: msaaSamples,
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      depthBuffer: true,
+      stencilBuffer: false,
+    });
+
+    const composer = new EffectComposer(gl, renderTarget);
+    composer.setPixelRatio(pixelRatio);
+    composer.setSize(size.width, size.height);
+
     const renderPass = new RenderPass(scene, camera);
 
-    // Half-resolution bloom target delivers lush photographic halation at 4x less GPU cost
+    // Half-resolution bloom target delivers lush photographic halation at 4x less fragment cost
     const bloomW = Math.max(1, Math.floor(size.width / 2));
     const bloomH = Math.max(1, Math.floor(size.height / 2));
     const bloomPass = new UnrealBloomPass(
       new THREE.Vector2(bloomW, bloomH),
-      0.6,
+      0.56,
       0.62,
-      0.8
+      0.82
     );
     const outputPass = new OutputPass();
 
@@ -42,14 +65,15 @@ export function CinemaPostProcessing({
     composer.addPass(bloomPass);
     composer.addPass(outputPass);
 
-    return { composer, bloomPass };
-  }, [gl, scene, camera, isSoftwareGl]);
+    return { composer, bloomPass, renderTarget };
+  }, [gl, scene, camera, isSoftwareGl, isLowPower]);
 
-  // Keep composer resolution synced smoothly with viewport resize
+  // Keep MSAA composer & bloom resolution synced crisply across resizes and orientation changes
   useEffect(() => {
     if (!pipeline) return;
-    const maxDpr = isLowPower ? 1.15 : 1.5;
-    pipeline.composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+    const maxDpr = isLowPower ? 1.5 : 2;
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, maxDpr);
+    pipeline.composer.setPixelRatio(pixelRatio);
     pipeline.composer.setSize(size.width, size.height);
     pipeline.bloomPass.resolution.set(
       Math.max(1, Math.floor(size.width / 2)),
@@ -62,27 +86,28 @@ export function CinemaPostProcessing({
     if (!pipeline) return;
     const isBright = houseLights === 'bright';
     if (hallTheme === 'imax') {
-      pipeline.bloomPass.strength = isBright ? 0.36 : 0.68;
+      pipeline.bloomPass.strength = isBright ? 0.32 : 0.62;
       pipeline.bloomPass.radius = 0.64;
-      pipeline.bloomPass.threshold = 0.78;
+      pipeline.bloomPass.threshold = 0.8;
     } else if (hallTheme === 'atmos') {
-      pipeline.bloomPass.strength = isBright ? 0.32 : 0.54;
-      pipeline.bloomPass.radius = 0.58;
-      pipeline.bloomPass.threshold = 0.82;
+      pipeline.bloomPass.strength = isBright ? 0.3 : 0.64;
+      pipeline.bloomPass.radius = 0.62;
+      pipeline.bloomPass.threshold = 0.78;
     } else {
-      pipeline.bloomPass.strength = isBright ? 0.34 : 0.62;
-      pipeline.bloomPass.radius = 0.68;
-      pipeline.bloomPass.threshold = 0.79;
+      pipeline.bloomPass.strength = isBright ? 0.3 : 0.56;
+      pipeline.bloomPass.radius = 0.66;
+      pipeline.bloomPass.threshold = 0.8;
     }
   }, [pipeline, hallTheme, houseLights]);
 
   useEffect(() => {
     return () => {
       pipeline?.composer.dispose();
+      pipeline?.renderTarget.dispose();
     };
   }, [pipeline]);
 
-  // Priority 1 replaces default R3F pass with our ACES + Bloom EffectComposer on GPU devices
+  // Priority 1 replaces default R3F pass with our 4x MSAA + ACES + Bloom EffectComposer
   useFrame(() => {
     if (pipeline) {
       pipeline.composer.render();

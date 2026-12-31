@@ -101,75 +101,89 @@ function applyPlanarUpholsteryUVs(
 }
 
 /**
- * Photorealistic sculpted ergonomic cinema seat cushion facing -Z (screen)
+ * Photorealistic sculpted ergonomic cinema seat cushion facing -Z (screen),
+ * including plush upholstered top armrest pads (exact reference look at zero extra draw calls!)
  * Note: rotateY(-Math.PI / 2) maps 2D shape +X -> +Z (rear) and -X -> -Z (front waterfall thigh roll)
  */
 function createWaterfallCushionGeometry(): THREE.BufferGeometry {
   const shape = new THREE.Shape();
-  shape.moveTo(-0.24, 0.28);
-  shape.quadraticCurveTo(-0.29, 0.36, -0.25, 0.435);
-  shape.quadraticCurveTo(-0.14, 0.465, 0.04, 0.445);
-  shape.quadraticCurveTo(0.16, 0.425, 0.22, 0.4);
+  shape.moveTo(-0.245, 0.28);
+  shape.quadraticCurveTo(-0.295, 0.365, -0.255, 0.44);
+  shape.quadraticCurveTo(-0.14, 0.47, 0.04, 0.45);
+  shape.quadraticCurveTo(0.16, 0.43, 0.22, 0.402);
   shape.lineTo(0.22, 0.29);
   shape.closePath();
 
-  const geo = new THREE.ExtrudeGeometry(shape, {
+  const mainCushion = new THREE.ExtrudeGeometry(shape, {
     depth: 0.49,
     bevelEnabled: true,
-    bevelThickness: 0.032,
-    bevelSize: 0.024,
-    bevelSegments: 2,
-    curveSegments: 7,
+    bevelThickness: 0.034,
+    bevelSize: 0.025,
+    bevelSegments: 3,
+    curveSegments: 10,
   });
 
-  geo.translate(0, 0, -0.245);
-  geo.rotateY(-Math.PI / 2);
-  geo.computeVertexNormals();
-  applyPlanarUpholsteryUVs(geo, 'z');
-  return geo;
+  mainCushion.translate(0, 0, -0.245);
+  mainCushion.rotateY(-Math.PI / 2);
+  mainCushion.computeVertexNormals();
+  applyPlanarUpholsteryUVs(mainCushion, 'z');
+
+  // Matching upholstered plush top armrest pads resting on the matte-black armrest frames (Photo 4!)
+  const parts: THREE.BufferGeometry[] = [mainCushion];
+  for (const side of [-1, 1]) {
+    const x = side * 0.345;
+    const armPad = new THREE.CapsuleGeometry(0.052, 0.36, 4, 10);
+    armPad.rotateX(Math.PI / 2);
+    armPad.scale(1.12, 0.48, 1.0);
+    armPad.translate(x, 0.642, 0.045);
+    applyPlanarUpholsteryUVs(armPad, 'z');
+    parts.push(armPad);
+  }
+
+  return safeMergeGeometries(parts);
 }
 
 /**
- * Photorealistic S-curved ergonomic cinema backrest at +Z (rear) with lumbar contour & flush headrest bolster
+ * Photorealistic S-curved ergonomic high-back cinema backrest at +Z (rear) with lumbar contour & flush headrest bolster
  * Note: rotateY(-Math.PI / 2) maps 2D shape +X -> +Z so backrest sits cleanly behind the cushion
  */
 function createSculptedBackrestGeometry(): THREE.BufferGeometry {
   const shape = new THREE.Shape();
   // Front lumbar face curving ergonomically back from cushion rear (z = +0.16) to shoulders (z = +0.26)
   shape.moveTo(0.16, 0.38);
-  shape.quadraticCurveTo(0.14, 0.56, 0.19, 0.76);
-  shape.quadraticCurveTo(0.23, 0.92, 0.26, 1.05);
-  shape.quadraticCurveTo(0.32, 1.09, 0.36, 1.03);
+  shape.quadraticCurveTo(0.135, 0.56, 0.185, 0.78);
+  shape.quadraticCurveTo(0.225, 0.94, 0.26, 1.07);
+  shape.quadraticCurveTo(0.32, 1.11, 0.362, 1.045);
   // Contoured rear shell descending down behind the seat
-  shape.quadraticCurveTo(0.35, 0.82, 0.32, 0.6);
+  shape.quadraticCurveTo(0.352, 0.82, 0.32, 0.6);
   shape.quadraticCurveTo(0.3, 0.42, 0.25, 0.34);
   shape.closePath();
 
   const mainBack = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.48,
+    depth: 0.485,
     bevelEnabled: true,
-    bevelThickness: 0.036,
-    bevelSize: 0.026,
-    bevelSegments: 2,
-    curveSegments: 7,
+    bevelThickness: 0.038,
+    bevelSize: 0.028,
+    bevelSegments: 3,
+    curveSegments: 10,
   });
-  mainBack.translate(0, 0, -0.24);
+  mainBack.translate(0, 0, -0.2425);
   mainBack.rotateY(-Math.PI / 2);
   mainBack.computeVertexNormals();
   applyPlanarUpholsteryUVs(mainBack, 'y');
 
-  // Plush rounded capsule headrest bolster pillow resting flush atop the backrest crown
-  const headrest = new THREE.CapsuleGeometry(0.08, 0.36, 5, 10);
+  // Plush rounded capsule headrest bolster pillow resting flush atop the backrest crown (Photo 1 & 4!)
+  const headrest = new THREE.CapsuleGeometry(0.082, 0.37, 6, 12);
   headrest.rotateZ(Math.PI / 2);
-  headrest.scale(1, 0.88, 0.9);
-  headrest.translate(0, 1.065, 0.295);
+  headrest.scale(1, 0.9, 0.92);
+  headrest.translate(0, 1.085, 0.295);
   applyPlanarUpholsteryUVs(headrest, 'y');
 
   return safeMergeGeometries([mainBack, headrest]);
 }
 
 /**
- * Contoured cinema armrests with upholstered side cheek panels & recessed circular cupholders facing -Z
+ * Sleek matte-black contoured cinema armrests with side cheek panels & recessed circular cupholders facing -Z
  */
 function createCupholderArmrestsGeometry(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
@@ -178,27 +192,27 @@ function createCupholderArmrestsGeometry(): THREE.BufferGeometry {
     const x = side * 0.345;
 
     // Side structural cheek panel spanning from cushion front to backrest shell
-    const cheek = new THREE.BoxGeometry(0.092, 0.54, 0.56);
+    const cheek = new THREE.BoxGeometry(0.09, 0.54, 0.56);
     cheek.translate(x, 0.31, 0.05);
     parts.push(cheek);
 
-    // Cushioned armrest top pad with smooth rounded front nose
-    const pad = new THREE.BoxGeometry(0.122, 0.068, 0.54);
-    pad.translate(x, 0.61, 0.02);
-    parts.push(pad);
+    // Sleek matte-black armrest housing supporting the upholstered top pad & cupholder nose
+    const frame = new THREE.BoxGeometry(0.122, 0.064, 0.54);
+    frame.translate(x, 0.598, 0.015);
+    parts.push(frame);
 
-    const padFront = new THREE.CylinderGeometry(0.061, 0.061, 0.068, 12);
-    padFront.translate(x, 0.61, -0.25);
-    parts.push(padFront);
+    const frameFront = new THREE.CylinderGeometry(0.061, 0.061, 0.064, 16);
+    frameFront.translate(x, 0.598, -0.255);
+    parts.push(frameFront);
 
     // Hollow-wall cupholder outer housing (open top so recessed well reads cleanly)
-    const cupOuter = new THREE.CylinderGeometry(0.066, 0.058, 0.135, 14, 1, true);
-    cupOuter.translate(x, 0.57, -0.31);
+    const cupOuter = new THREE.CylinderGeometry(0.067, 0.058, 0.135, 18, 1, true);
+    cupOuter.translate(x, 0.565, -0.312);
     parts.push(cupOuter);
 
     // Recessed inner cupwell floor sitting below the rim
-    const cupFloor = new THREE.CylinderGeometry(0.054, 0.054, 0.014, 12);
-    cupFloor.translate(x, 0.52, -0.31);
+    const cupFloor = new THREE.CylinderGeometry(0.055, 0.055, 0.014, 14);
+    cupFloor.translate(x, 0.514, -0.312);
     parts.push(cupFloor);
   }
 
@@ -224,9 +238,9 @@ function createMetalHardwareGeometry(): THREE.BufferGeometry {
   parts.push(stanchionR);
 
   for (const side of [-1, 1]) {
-    const rim = new THREE.TorusGeometry(0.055, 0.011, 8, 16);
+    const rim = new THREE.TorusGeometry(0.056, 0.011, 10, 20);
     rim.rotateX(Math.PI / 2);
-    rim.translate(side * 0.345, 0.64, -0.31);
+    rim.translate(side * 0.345, 0.635, -0.312);
     parts.push(rim);
   }
 
@@ -271,9 +285,9 @@ export const SeatGrid = memo(function SeatGrid({
     const backrest = createSculptedBackrestGeometry();
     const armrests = createCupholderArmrestsGeometry();
 
-    const halo = new THREE.CapsuleGeometry(0.017, 0.34, 4, 8);
+    const halo = new THREE.CapsuleGeometry(0.016, 0.35, 5, 10);
     halo.rotateZ(Math.PI / 2);
-    halo.translate(0, 1.148, 0.305);
+    halo.translate(0, 1.168, 0.305);
 
     const hitBox = new THREE.BoxGeometry(0.8, 1.2, 0.8);
     hitBox.translate(0, 0.6, 0.04);
@@ -339,14 +353,14 @@ export const SeatGrid = memo(function SeatGrid({
     if (!cushionRef.current || !backrestRef.current || !haloRef.current) return;
 
     const bookedTone = new THREE.Color(
-      hallTheme === 'velvet' ? '#361a1d' : '#12141c'
+      hallTheme === 'velvet' || hallTheme === 'atmos' ? '#2c1417' : '#12141c'
     );
     const defaultHalo = new THREE.Color(
       hallTheme === 'imax'
         ? '#264385'
         : hallTheme === 'atmos'
-          ? '#3b2e2a'
-          : '#8f191d'
+          ? '#241418'
+          : '#2b1014'
     );
     const bookedHalo = new THREE.Color('#0a0a0e');
 
@@ -536,7 +550,7 @@ export const SeatGrid = memo(function SeatGrid({
         />
       </instancedMesh>
 
-      {/* 4. Contoured Side Cheek Panels & Hollow Cupholder Armrests */}
+      {/* 4. Sleek Matte-Black Contoured Side Cheek Panels & Hollow Cupholder Armrests */}
       <instancedMesh
         ref={armrestsRef}
         args={[geometries.armrests, undefined, count]}
@@ -545,10 +559,10 @@ export const SeatGrid = memo(function SeatGrid({
         frustumCulled={false}
       >
         <meshStandardMaterial
-          color={hallTheme === 'velvet' ? '#241215' : '#181c28'}
-          roughness={0.34}
-          metalness={0.22}
-          envMapIntensity={1.0}
+          color={hallTheme === 'imax' ? '#141824' : '#121116'}
+          roughness={0.32}
+          metalness={0.26}
+          envMapIntensity={1.05}
           side={THREE.DoubleSide}
         />
       </instancedMesh>
