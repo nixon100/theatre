@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Canvas } from '@react-three/fiber';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Canvas, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
   SECTION_CAMERA_PRESETS,
@@ -8,8 +8,7 @@ import {
   type SeatDefinition,
 } from '../shared/theatreConfig';
 import { CameraRig, type CameraMode, type SectionFocus } from './CameraRig';
-import { CinemaPostProcessing } from './CinemaPostProcessing';
-import { detectSoftwareGl } from './proceduralTextures';
+import { detectLowPowerDevice, detectSoftwareGl } from './proceduralTextures';
 import { SeatGrid } from './SeatGrid';
 import { TheatreHall } from './TheatreHall';
 
@@ -22,11 +21,15 @@ interface CinemaCanvasProps {
   cameraMode: CameraMode;
   sectionFocus: SectionFocus;
   transitionNonce: number;
+  roomLoadKey: string;
+  onRoomReady: (key: string) => void;
   bookedSet: Set<string>;
   lockedOthersSet: Set<string>;
   selectedSet: Set<string>;
   hoveredSeatId: string | null;
   povSeat: SeatDefinition | null;
+  povYawDeg: number;
+  onPovYawChange: (deg: number) => void;
   onHoverSeat: (
     seat: SeatDefinition | null,
     screenPos: { x: number; y: number } | null
@@ -34,7 +37,42 @@ interface CinemaCanvasProps {
   onSelectSeat: (seat: SeatDefinition) => void;
 }
 
-export function CinemaCanvas({
+/**
+ * Waits for 3 real WebGL frames to render for the current room before signaling readiness,
+ * ensuring the transition overlay fades away only after the GPU has settled.
+ */
+function FrameReadySignal({
+  roomLoadKey,
+  onRoomReady,
+}: {
+  roomLoadKey: string;
+  onRoomReady: (key: string) => void;
+}) {
+  const framesRef = useRef(0);
+  const doneRef = useRef(false);
+  const keyRef = useRef(roomLoadKey);
+  const onReadyRef = useRef(onRoomReady);
+  onReadyRef.current = onRoomReady;
+
+  useEffect(() => {
+    keyRef.current = roomLoadKey;
+    framesRef.current = 0;
+    doneRef.current = false;
+  }, [roomLoadKey]);
+
+  useFrame(() => {
+    if (doneRef.current) return;
+    framesRef.current += 1;
+    if (framesRef.current >= 3) {
+      doneRef.current = true;
+      onReadyRef.current(keyRef.current);
+    }
+  });
+
+  return null;
+}
+
+export const CinemaCanvas = memo(function CinemaCanvas({
   hallTheme,
   colorMode,
   movie,
@@ -43,15 +81,20 @@ export function CinemaCanvas({
   cameraMode,
   sectionFocus,
   transitionNonce,
+  roomLoadKey,
+  onRoomReady,
   bookedSet,
   lockedOthersSet,
   selectedSet,
   hoveredSeatId,
   povSeat,
+  povYawDeg,
+  onPovYawChange,
   onHoverSeat,
   onSelectSeat,
 }: CinemaCanvasProps) {
   const isSoftwareGl = useMemo(() => detectSoftwareGl(), []);
+  const isLowPower = useMemo(() => detectLowPowerDevice(), []);
   const [contextLost, setContextLost] = useState(false);
 
   if (contextLost) {
@@ -75,25 +118,26 @@ export function CinemaCanvas({
   }
 
   return (
-    <div className="fixed inset-0 w-full h-full bg-[#04060e]">
+    <div className="fixed inset-0 w-full h-full bg-[#04060e] touch-none">
       <Canvas
-        shadows={!isSoftwareGl}
-        dpr={isSoftwareGl ? 1 : [1, 2]}
+        shadows={false}
+        dpr={isSoftwareGl ? 1 : isLowPower ? [1, 1.25] : [1, 1.75]}
         camera={{
           position: SECTION_CAMERA_PRESETS.overview.position,
           fov: SECTION_CAMERA_PRESETS.overview.fov,
           near: 0.15,
-          far: 120,
+          far: 110,
         }}
         gl={{
           antialias: !isSoftwareGl,
           powerPreference: 'high-performance',
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 1.06,
+          toneMappingExposure: 1.12,
           outputColorSpace: THREE.SRGBColorSpace,
         }}
         onCreated={({ gl }) => {
           const dom = gl.domElement;
+          dom.style.touchAction = 'none';
           dom.addEventListener(
             'webglcontextlost',
             (e) => {
@@ -136,10 +180,12 @@ export function CinemaCanvas({
           sectionFocus={sectionFocus}
           transitionNonce={transitionNonce}
           povSeat={povSeat}
+          povYawDeg={povYawDeg}
+          onPovYawChange={onPovYawChange}
         />
 
-        <CinemaPostProcessing hallTheme={hallTheme} houseLights={houseLights} />
+        <FrameReadySignal roomLoadKey={roomLoadKey} onRoomReady={onRoomReady} />
       </Canvas>
     </div>
   );
-}
+});

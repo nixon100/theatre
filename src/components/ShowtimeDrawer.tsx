@@ -1,6 +1,11 @@
 import { useState } from 'react';
 import { Clock, Film, X } from 'lucide-react';
-import type { MovieInfo, ShowtimeInfo } from '../shared/theatreConfig';
+import {
+  HALL_THEMES,
+  THEATRES,
+  type MovieInfo,
+  type ShowtimeInfo,
+} from '../shared/theatreConfig';
 
 interface ShowtimeDrawerProps {
   open: boolean;
@@ -20,6 +25,7 @@ export function ShowtimeDrawer({
   onClose,
 }: ShowtimeDrawerProps) {
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const [selectedTheatreId, setSelectedTheatreId] = useState<string>('all');
 
   if (!open) return null;
 
@@ -28,16 +34,16 @@ export function ShowtimeDrawer({
       className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Select film and showtime"
+      aria-label="Select theatre, film and showtime"
     >
       <div className="w-full max-w-3xl bg-[#0e0e14] border border-white/12 rounded-xl overflow-hidden shadow-2xl">
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
           <div>
             <h2 className="font-display text-2xl font-semibold text-[#f6f3ec] tracking-tight">
-              Tonight&apos;s Screenings
+              Theatres &amp; Tonight&apos;s Screenings
             </h2>
             <p className="text-xs text-[#9b968c] mt-0.5">
-              Hall 1 · Grand Lumière IMAX · Switching showtime updates live 3D seat availability
+              Choose an auditorium hall and showtime · Live 3D hall &amp; seat availability updates instantly
             </p>
           </div>
           <button
@@ -50,9 +56,51 @@ export function ShowtimeDrawer({
           </button>
         </div>
 
-        <div className="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
+        {/* Auditorium / Theatre Filter Strip */}
+        <div className="px-6 py-3 border-b border-white/8 bg-[#0b0b10] flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSelectedTheatreId('all')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              selectedTheatreId === 'all'
+                ? 'bg-[#f4f1ea] text-[#09090d]'
+                : 'bg-white/6 text-[#b5b0a6] hover:text-white hover:bg-white/12'
+            }`}
+          >
+            All 3 Theatres
+          </button>
+          {THEATRES.map((theatre) => {
+            const active = selectedTheatreId === theatre.id;
+            const accent = HALL_THEMES[theatre.hallTheme].accentHex;
+            return (
+              <button
+                key={theatre.id}
+                type="button"
+                onClick={() => setSelectedTheatreId(theatre.id)}
+                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  active
+                    ? 'bg-white/16 text-white border border-white/25'
+                    : 'bg-white/5 text-[#b5b0a6] border border-transparent hover:text-white hover:bg-white/10'
+                }`}
+              >
+                <span
+                  className="w-2 h-2 rounded-xs shrink-0"
+                  style={{ backgroundColor: accent }}
+                />
+                <span>{theatre.hallName}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="p-6 space-y-5 max-h-[68vh] overflow-y-auto">
           {movies.map((movie) => {
-            const movieShows = showtimes.filter((s) => s.movieId === movie.id);
+            const movieShows = showtimes.filter(
+              (s) =>
+                s.movieId === movie.id &&
+                (selectedTheatreId === 'all' || s.theatreId === selectedTheatreId)
+            );
+            if (movieShows.length === 0) return null;
             const hasActiveShow = movieShows.some((s) => s.id === activeShowtimeId);
 
             return (
@@ -106,6 +154,7 @@ export function ShowtimeDrawer({
                   <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/8">
                     {movieShows.map((show) => {
                       const isCurrent = show.id === activeShowtimeId;
+                      const accent = HALL_THEMES[show.hallTheme]?.accentHex ?? '#d8a147';
                       return (
                         <button
                           key={show.id}
@@ -120,12 +169,16 @@ export function ShowtimeDrawer({
                               : 'bg-white/6 text-[#f4f1ea] hover:bg-white/14'
                           }`}
                         >
+                          <span
+                            className="w-2 h-2 rounded-xs shrink-0"
+                            style={{ backgroundColor: isCurrent ? '#09090d' : accent }}
+                          />
                           <Clock className="w-3.5 h-3.5" />
                           <span className="font-mono-tabular font-semibold">
                             {show.startTime}
                           </span>
-                          <span className={isCurrent ? 'text-[#2b200d]' : 'text-[#9b968c]'}>
-                            {show.format}
+                          <span className={isCurrent ? 'text-[#2b200d]' : 'text-[#b5b0a6]'}>
+                            {show.hallName}
                           </span>
                         </button>
                       );
