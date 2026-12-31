@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import {
   HALL_CONFIG,
   HALL_THEMES,
@@ -22,6 +23,7 @@ import {
   createSpeckledCarpetTexture,
   createSwirlVelvetCarpetTexture,
   createVelvetFacetedWallMaps,
+  detectLowPowerDevice,
   detectSoftwareGl,
 } from './proceduralTextures';
 
@@ -255,7 +257,9 @@ export const TheatreHall = memo(function TheatreHall({
 }: TheatreHallProps) {
   const { gl, scene } = useThree();
   const isSoftwareGl = useMemo(() => detectSoftwareGl(), []);
+  const isLowPower = useMemo(() => detectLowPowerDevice(), []);
   const screenBounceRef = useRef<THREE.PointLight>(null);
+  const screenRectLightRef = useRef<THREE.RectAreaLight>(null);
   const beamMatRef = useRef<THREE.MeshBasicMaterial>(null);
   const lastScreenDrawRef = useRef(0);
 
@@ -263,8 +267,11 @@ export const TheatreHall = memo(function TheatreHall({
   const isBright = houseLights === 'bright';
   const maxAniso = useMemo(() => gl.capabilities.getMaxAnisotropy(), [gl]);
 
-  // Mandatory Studio PBR Environment Reflections (RoomEnvironment + PMREM generated once behind loader)
+  // Initialize PMREM RoomEnvironment + RectAreaLightUniformsLib once behind RoomLoader
   useEffect(() => {
+    if (!isSoftwareGl) {
+      RectAreaLightUniformsLib.init();
+    }
     const pmremGenerator = new THREE.PMREMGenerator(gl);
     const roomEnv = new RoomEnvironment();
     const envTarget = pmremGenerator.fromScene(roomEnv, 0.04);
@@ -278,11 +285,11 @@ export const TheatreHall = memo(function TheatreHall({
       }
       envTarget.dispose();
     };
-  }, [gl, scene]);
+  }, [gl, scene, isSoftwareGl]);
 
-  // Keep studio reflection intensity balanced between Dimmed & Lights On modes
+  // Keep studio reflection intensity moody & cinematic in dimmed mode, bright when house lights on
   useEffect(() => {
-    scene.environmentIntensity = isBright ? 0.78 : hallTheme === 'imax' ? 0.52 : 0.46;
+    scene.environmentIntensity = isBright ? 0.72 : hallTheme === 'imax' ? 0.44 : 0.36;
   }, [scene, isBright, hallTheme]);
 
   // Pre-build high-resolution procedural textures once (always-valid textures prevent null-to-map shader glitches)
@@ -390,15 +397,19 @@ export const TheatreHall = memo(function TheatreHall({
     }
 
     const flicker = trailerPlaying
-      ? 1 + Math.sin(t * 2.1) * 0.045 + Math.cos(t * 3.4) * 0.025
+      ? 1 + Math.sin(t * 2.1) * 0.055 + Math.cos(t * 3.4) * 0.03
       : 0.94;
 
     if (screenBounceRef.current) {
-      const base = isBright ? 26 : 56;
+      const base = isBright ? 24 : 68;
       screenBounceRef.current.intensity = base * flicker;
     }
+    if (screenRectLightRef.current) {
+      const baseArea = isBright ? 3.2 : 8.5;
+      screenRectLightRef.current.intensity = baseArea * flicker;
+    }
     if (beamMatRef.current) {
-      beamMatRef.current.opacity = (isBright ? 0.0 : 0.042) * flicker;
+      beamMatRef.current.opacity = (isBright ? 0.0 : 0.052) * flicker;
     }
   });
 
@@ -437,10 +448,10 @@ export const TheatreHall = memo(function TheatreHall({
 
   const wallEmissiveIntensity =
     hallTheme === 'imax'
-      ? isBright ? 1.4 : 2.25
+      ? isBright ? 1.55 : 2.65
       : hallTheme === 'atmos'
-        ? isBright ? 0.95 : 1.6
-        : isBright ? 1.2 : 1.95;
+        ? isBright ? 1.1 : 1.9
+        : isBright ? 1.35 : 2.35;
 
   const wallWashColor =
     hallTheme === 'imax'
@@ -452,68 +463,93 @@ export const TheatreHall = memo(function TheatreHall({
   const imaxCeilingStripZ = [-10.8, -8.0, -5.2, -2.4, 0.4, 3.2, 6.0, 8.8, 11.6];
   const downlightZ = [-9.4, -5.6, -1.8, 2.0, 5.8, 9.6, 12.6];
   const floorRows = useMemo(() => ROW_CONFIGS.filter((r) => !r.isBalcony), []);
+  const enableShadows = !isSoftwareGl && !isLowPower;
 
   return (
     <group name="TheatreHall">
-      {/* Deep architectural background & atmospheric haze */}
+      {/* Deep immersive theatrical background & atmospheric haze */}
       <color attach="background" args={[theme.backgroundHex]} />
       <fogExp2
         attach="fog"
-        args={[theme.fogHex, isBright ? 0.005 : 0.0088]}
+        args={[theme.fogHex, isBright ? 0.0055 : 0.0115]}
       />
 
-      {/* === CINEMATIC STUDIO LIGHTING RIG (PMREM + Warm/Cool Key + Wall Wash + Screen Bounce) === */}
+      {/* === IMMERSIVE CINEMA LIGHTING RIG (Moody Contrast + Soft Shadows + Screen Area Softbox + Wall Wash) === */}
       <hemisphereLight
         args={[
           hallTheme === 'imax'
-            ? '#8ab4ff'
+            ? '#6c9eff'
             : hallTheme === 'atmos'
-              ? '#ffe2c7'
-              : '#ffb1a0',
-          hallTheme === 'imax' ? '#0e1730' : '#261311',
-          isBright ? 1.55 : hallTheme === 'imax' ? 0.88 : 0.85,
+              ? '#ffd8b5'
+              : '#ff9688',
+          hallTheme === 'imax' ? '#080e20' : '#1a0b0a',
+          isBright ? 1.45 : hallTheme === 'imax' ? 0.44 : 0.42,
         ]}
       />
 
       <directionalLight
-        position={[3.0, 10.8, 2.6]}
-        intensity={isBright ? 1.7 : hallTheme === 'imax' ? 0.98 : 1.05}
-        color={hallTheme === 'imax' ? '#dceaff' : '#ffefd9'}
+        position={[3.2, 10.8, 2.8]}
+        intensity={isBright ? 1.65 : hallTheme === 'imax' ? 0.62 : 0.68}
+        color={hallTheme === 'imax' ? '#cfe2ff' : '#ffe8cc'}
+        castShadow={enableShadows}
+        shadow-mapSize-width={1024}
+        shadow-mapSize-height={1024}
+        shadow-camera-near={1}
+        shadow-camera-far={34}
+        shadow-camera-left={-14}
+        shadow-camera-right={14}
+        shadow-camera-top={15}
+        shadow-camera-bottom={-15}
+        shadow-bias={-0.0005}
+        shadow-normalBias={0.025}
       />
+
+      {/* Giant Curved Screen Softbox RectAreaLight (Elongated Specular Highlights on Curved Seats & Rims!) */}
+      {!isSoftwareGl && (
+        <rectAreaLight
+          ref={screenRectLightRef}
+          position={[0, SCREEN_CONFIG.centerY, SCREEN_CONFIG.z + 0.65]}
+          rotation={[0, Math.PI, 0]}
+          width={17.6}
+          height={7.4}
+          intensity={isBright ? 3.2 : 8.5}
+          color={hallTheme === 'imax' ? '#92bcff' : movie.screenGlowHex}
+        />
+      )}
 
       {/* Dynamic Screen Bounce onto Front & Mid Stadium Rows */}
       <pointLight
         ref={screenBounceRef}
         position={[0, SCREEN_CONFIG.centerY, SCREEN_CONFIG.z + 4.4]}
-        color={hallTheme === 'imax' ? '#80b1ff' : movie.screenGlowHex}
-        intensity={isBright ? 26 : 56}
-        distance={34}
+        color={hallTheme === 'imax' ? '#79adff' : movie.screenGlowHex}
+        intensity={isBright ? 24 : 68}
+        distance={36}
         decay={1.65}
       />
 
       {/* Architectural Left & Right Colored Wall-Wash Accent Lights */}
       <pointLight
-        position={[-(HALL_CONFIG.halfWidth - 2.0), 5.6, 0.5]}
+        position={[-(HALL_CONFIG.halfWidth - 1.9), 5.6, 0.5]}
         color={wallWashColor}
-        intensity={isBright ? 14 : 26}
-        distance={22}
-        decay={1.8}
+        intensity={isBright ? 14 : 34}
+        distance={24}
+        decay={1.75}
       />
       <pointLight
-        position={[HALL_CONFIG.halfWidth - 2.0, 5.6, 0.5]}
+        position={[HALL_CONFIG.halfWidth - 1.9, 5.6, 0.5]}
         color={wallWashColor}
-        intensity={isBright ? 14 : 26}
-        distance={22}
-        decay={1.8}
+        intensity={isBright ? 14 : 34}
+        distance={24}
+        decay={1.75}
       />
 
       {/* Warm VIP Balcony & Rear Architectural Fill */}
       <pointLight
         position={[0, 7.6, 11.4]}
-        color={hallTheme === 'imax' ? '#a5c8ff' : '#ffd5a8'}
-        intensity={isBright ? 18 : 11}
-        distance={18}
-        decay={1.8}
+        color={hallTheme === 'imax' ? '#93beff' : '#ffcf99'}
+        intensity={isBright ? 18 : 13}
+        distance={20}
+        decay={1.75}
       />
 
       {/* === WALL-TO-WALL GIANT CURVED CINEMA SCREEN & PROSCENIUM MASKING === */}
@@ -526,19 +562,27 @@ export const TheatreHall = memo(function TheatreHall({
         </mesh>
       </group>
 
-      {/* Architectural Proscenium Side Acoustic Pilasters framing the Curved Screen */}
+      {/* Architectural Proscenium Side Acoustic Pilasters & Vertical Glow Reveal Trim */}
       {([-1, 1] as const).map((side) => (
-        <mesh
-          key={`proscenium-${side}`}
-          position={[side * 10.55, HALL_CONFIG.ceilingY / 2, -12.65]}
-        >
-          <boxGeometry args={[1.65, HALL_CONFIG.ceilingY, 1.5]} />
-          <meshStandardMaterial
-            color={hallTheme === 'velvet' ? '#1c090c' : '#090a10'}
-            roughness={0.86}
-            metalness={0.1}
-          />
-        </mesh>
+        <group key={`proscenium-${side}`}>
+          <mesh position={[side * 10.55, HALL_CONFIG.ceilingY / 2, -12.65]}>
+            <boxGeometry args={[1.65, HALL_CONFIG.ceilingY, 1.5]} />
+            <meshStandardMaterial
+              color={hallTheme === 'velvet' ? '#1c090c' : '#08090f'}
+              roughness={0.86}
+              metalness={0.1}
+            />
+          </mesh>
+          <mesh position={[side * 9.72, HALL_CONFIG.ceilingY / 2, -11.9]}>
+            <boxGeometry args={[0.045, HALL_CONFIG.ceilingY - 0.6, 0.045]} />
+            <meshStandardMaterial
+              color={theme.aisleLightHex}
+              emissive={theme.aisleEmissiveHex}
+              emissiveIntensity={isBright ? 1.0 : 2.3}
+              toneMapped={false}
+            />
+          </mesh>
+        </group>
       ))}
 
       {/* Subtle Volumetric Projector Beam aimed downward from Rear Booth onto Curved Screen */}
@@ -578,12 +622,12 @@ export const TheatreHall = memo(function TheatreHall({
       </mesh>
 
       {/* === FLOOR & STADIUM RAKED TIERS (ROWS A–K) === */}
-      <mesh position={[0, -0.02, -8.8]} rotation={[-Math.PI / 2, 0, 0]}>
+      <mesh position={[0, -0.02, -8.8]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[HALL_CONFIG.width, 6.4]} />
         <meshStandardMaterial
           map={activeCarpet}
-          roughness={hallTheme === 'imax' ? 0.62 : 0.86}
-          metalness={hallTheme === 'imax' ? 0.16 : 0.04}
+          roughness={hallTheme === 'imax' ? 0.58 : 0.86}
+          metalness={hallTheme === 'imax' ? 0.18 : 0.04}
         />
       </mesh>
 
@@ -597,7 +641,7 @@ export const TheatreHall = memo(function TheatreHall({
 
         return (
           <group key={row.label}>
-            <mesh position={[0, boxCenterY, stepCenterZ]}>
+            <mesh position={[0, boxCenterY, stepCenterZ]} receiveShadow>
               <boxGeometry args={[HALL_CONFIG.width - 0.08, boxHeight, stepDepth]} />
               <meshStandardMaterial map={activeCarpet} roughness={0.88} metalness={0.04} />
             </mesh>
@@ -817,17 +861,22 @@ export const TheatreHall = memo(function TheatreHall({
           />
         </mesh>
 
-        {/* Cobalt IMAX — Linear Ceiling LED Strips */}
+        {/* Cobalt IMAX — Luminous Linear Ceiling LED Ribs (Bloom-Calibrated) */}
         <group visible={hallTheme === 'imax'}>
           {imaxCeilingStripZ.map((z) => (
             <mesh key={`imax-ceil-${z}`} position={[0, HALL_CONFIG.ceilingY - 0.06, z]}>
-              <boxGeometry args={[HALL_CONFIG.width - 0.3, 0.038, 0.072]} />
-              <meshBasicMaterial color="#93c5fd" toneMapped={false} />
+              <boxGeometry args={[HALL_CONFIG.width - 0.3, 0.042, 0.08]} />
+              <meshStandardMaterial
+                color="#bfdbfe"
+                emissive="#3b82f6"
+                emissiveIntensity={isBright ? 1.6 : 3.2}
+                toneMapped={false}
+              />
             </mesh>
           ))}
         </group>
 
-        {/* Recessed Ceiling Downlights with Brushed Bezel + Optical Halo */}
+        {/* Recessed Ceiling Downlights with Brushed Bezel + Luminous Bloom Core */}
         {downlightZ.map((z) =>
           ([-4.6, 4.6] as const).map((dx) => (
             <group
@@ -841,8 +890,10 @@ export const TheatreHall = memo(function TheatreHall({
               </mesh>
               <mesh position={[0, 0, 0.004]}>
                 <circleGeometry args={[hallTheme === 'imax' ? 0.085 : 0.14, 16]} />
-                <meshBasicMaterial
-                  color={hallTheme === 'imax' ? '#ffe2b8' : '#fff8e6'}
+                <meshStandardMaterial
+                  color="#fff8e8"
+                  emissive={hallTheme === 'imax' ? '#ffd9a8' : '#fff0cc'}
+                  emissiveIntensity={isBright ? 2.8 : 2.1}
                   toneMapped={false}
                 />
               </mesh>
@@ -850,15 +901,20 @@ export const TheatreHall = memo(function TheatreHall({
           ))
         )}
 
-        {/* Crimson Atmos — Perimeter Ceiling Cove Strips */}
+        {/* Crimson Atmos — Luminous Perimeter Ceiling Cove Strips */}
         <group visible={hallTheme === 'atmos'}>
           {([-1, 1] as const).map((side) => (
             <mesh
               key={`atmos-cove-${side}`}
               position={[side * (HALL_CONFIG.halfWidth - 0.4), HALL_CONFIG.ceilingY - 0.07, 0.5]}
             >
-              <boxGeometry args={[0.16, 0.045, 28.2]} />
-              <meshBasicMaterial color="#fb7185" toneMapped={false} />
+              <boxGeometry args={[0.16, 0.048, 28.2]} />
+              <meshStandardMaterial
+                color="#fda4af"
+                emissive="#f43f5e"
+                emissiveIntensity={isBright ? 1.5 : 2.9}
+                toneMapped={false}
+              />
             </mesh>
           ))}
         </group>

@@ -469,7 +469,8 @@ export const SeatGrid = memo(function SeatGrid({
     onSelectSeat(seat);
   };
 
-  const upholsteryEnvIntensity = hallTheme === 'velvet' ? 0.55 : 0.92;
+  const upholsteryEnvIntensity = hallTheme === 'velvet' ? 0.65 : 1.08;
+  const sheenColor = hallTheme === 'velvet' ? '#ff6f78' : '#a8bddb';
 
   return (
     <group name="PhotorealisticSeatGrid">
@@ -480,26 +481,33 @@ export const SeatGrid = memo(function SeatGrid({
         frustumCulled={false}
       >
         <meshStandardMaterial
-          color={hallTheme === 'velvet' ? '#b0997a' : '#58627a'}
-          roughness={0.24}
-          metalness={0.82}
-          envMapIntensity={1.25}
+          color={hallTheme === 'velvet' ? '#c2a67d' : '#65708a'}
+          roughness={0.2}
+          metalness={0.88}
+          envMapIntensity={1.4}
         />
       </instancedMesh>
 
-      {/* 2. Sculpted Curved Waterfall Seat Cushion with Leather/Velvet Micro-Grain */}
+      {/* 2. Sculpted Curved Waterfall Seat Cushion (MeshPhysicalMaterial: Leather Clearcoat / Royal Velvet Sheen) */}
       <instancedMesh
         ref={cushionRef}
         args={[geometries.cushion, undefined, count]}
+        castShadow
+        receiveShadow
         frustumCulled={false}
       >
-        <meshStandardMaterial
+        <meshPhysicalMaterial
           color="#ffffff"
           map={upholsteryMaps.stitchMap}
           bumpMap={upholsteryMaps.bumpMap}
-          bumpScale={hallTheme === 'velvet' ? 0.012 : 0.018}
+          bumpScale={hallTheme === 'velvet' ? 0.014 : 0.02}
           roughness={theme.seatRoughness}
-          metalness={hallTheme === 'velvet' ? 0.04 : 0.14}
+          metalness={hallTheme === 'velvet' ? 0.03 : 0.1}
+          clearcoat={theme.seatClearcoat}
+          clearcoatRoughness={0.34}
+          sheen={theme.seatSheen}
+          sheenRoughness={0.5}
+          sheenColor={sheenColor}
           envMapIntensity={upholsteryEnvIntensity}
         />
       </instancedMesh>
@@ -508,15 +516,22 @@ export const SeatGrid = memo(function SeatGrid({
       <instancedMesh
         ref={backrestRef}
         args={[geometries.backrest, undefined, count]}
+        castShadow
+        receiveShadow
         frustumCulled={false}
       >
-        <meshStandardMaterial
+        <meshPhysicalMaterial
           color="#ffffff"
           map={upholsteryMaps.stitchMap}
           bumpMap={upholsteryMaps.bumpMap}
-          bumpScale={hallTheme === 'velvet' ? 0.012 : 0.018}
+          bumpScale={hallTheme === 'velvet' ? 0.014 : 0.02}
           roughness={theme.seatRoughness}
-          metalness={hallTheme === 'velvet' ? 0.04 : 0.14}
+          metalness={hallTheme === 'velvet' ? 0.03 : 0.1}
+          clearcoat={theme.seatClearcoat}
+          clearcoatRoughness={0.34}
+          sheen={theme.seatSheen}
+          sheenRoughness={0.5}
+          sheenColor={sheenColor}
           envMapIntensity={upholsteryEnvIntensity}
         />
       </instancedMesh>
@@ -525,13 +540,15 @@ export const SeatGrid = memo(function SeatGrid({
       <instancedMesh
         ref={armrestsRef}
         args={[geometries.armrests, undefined, count]}
+        castShadow
+        receiveShadow
         frustumCulled={false}
       >
         <meshStandardMaterial
-          color={hallTheme === 'velvet' ? '#261417' : '#1b1f2c'}
-          roughness={0.38}
-          metalness={0.2}
-          envMapIntensity={0.85}
+          color={hallTheme === 'velvet' ? '#241215' : '#181c28'}
+          roughness={0.34}
+          metalness={0.22}
+          envMapIntensity={1.0}
           side={THREE.DoubleSide}
         />
       </instancedMesh>
@@ -544,10 +561,10 @@ export const SeatGrid = memo(function SeatGrid({
       >
         <meshStandardMaterial
           color="#ffffff"
-          roughness={0.28}
-          metalness={0.35}
-          emissive="#1a1815"
-          envMapIntensity={1.1}
+          roughness={0.24}
+          metalness={0.38}
+          emissive="#24201b"
+          envMapIntensity={1.2}
         />
       </instancedMesh>
 

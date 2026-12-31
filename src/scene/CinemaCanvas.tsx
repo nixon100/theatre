@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
   SECTION_CAMERA_PRESETS,
@@ -8,6 +8,7 @@ import {
   type SeatDefinition,
 } from '../shared/theatreConfig';
 import { CameraRig, type CameraMode, type SectionFocus } from './CameraRig';
+import { CinemaPostProcessing } from './CinemaPostProcessing';
 import { detectLowPowerDevice, detectSoftwareGl } from './proceduralTextures';
 import { SeatGrid } from './SeatGrid';
 import { TheatreHall } from './TheatreHall';
@@ -72,6 +73,28 @@ function FrameReadySignal({
   return null;
 }
 
+function StaticShadowUpdater({
+  hallTheme,
+  houseLights,
+}: {
+  hallTheme: HallThemeId;
+  houseLights: 'dim' | 'bright';
+}) {
+  const { gl } = useThree();
+  useEffect(() => {
+    if (!gl.shadowMap.enabled) return;
+    gl.shadowMap.autoUpdate = false;
+    gl.shadowMap.needsUpdate = true;
+    // Trigger one extra update next frame after seat/wall matrices settle
+    const rafId = requestAnimationFrame(() => {
+      gl.shadowMap.needsUpdate = true;
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [gl, hallTheme, houseLights]);
+
+  return null;
+}
+
 export const CinemaCanvas = memo(function CinemaCanvas({
   hallTheme,
   colorMode,
@@ -120,8 +143,8 @@ export const CinemaCanvas = memo(function CinemaCanvas({
   return (
     <div className="fixed inset-0 w-full h-full bg-[#04060e] touch-none">
       <Canvas
-        shadows={false}
-        dpr={isSoftwareGl ? 1 : isLowPower ? [1, 1.25] : [1, 1.75]}
+        shadows={!isSoftwareGl && !isLowPower}
+        dpr={isSoftwareGl ? 1 : isLowPower ? [1, 1.15] : [1, 1.5]}
         camera={{
           position: SECTION_CAMERA_PRESETS.overview.position,
           fov: SECTION_CAMERA_PRESETS.overview.fov,
@@ -132,10 +155,12 @@ export const CinemaCanvas = memo(function CinemaCanvas({
           antialias: !isSoftwareGl,
           powerPreference: 'high-performance',
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 1.12,
+          toneMappingExposure: 1.06,
           outputColorSpace: THREE.SRGBColorSpace,
         }}
         onCreated={({ gl }) => {
+          gl.shadowMap.autoUpdate = false;
+          gl.shadowMap.needsUpdate = true;
           const dom = gl.domElement;
           dom.style.touchAction = 'none';
           dom.addEventListener(
@@ -155,6 +180,7 @@ export const CinemaCanvas = memo(function CinemaCanvas({
           );
         }}
       >
+        <StaticShadowUpdater hallTheme={hallTheme} houseLights={houseLights} />
         <TheatreHall
           hallTheme={hallTheme}
           movie={movie}
@@ -183,6 +209,8 @@ export const CinemaCanvas = memo(function CinemaCanvas({
           povYawDeg={povYawDeg}
           onPovYawChange={onPovYawChange}
         />
+
+        <CinemaPostProcessing hallTheme={hallTheme} houseLights={houseLights} />
 
         <FrameReadySignal roomLoadKey={roomLoadKey} onRoomReady={onRoomReady} />
       </Canvas>
